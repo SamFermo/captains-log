@@ -1785,9 +1785,17 @@ function off(){ try{ return localStorage.getItem('bridge_bosun')==='off'; }catch
 function ctx(){
   try{
     if(!ac){ var C=window.AudioContext||window.webkitAudioContext; if(C) ac=new C(); }
-    if(ac&&ac.state==='suspended') ac.resume();
+    /* Not just 'suspended': iOS also reports 'interrupted' after a call or a trip to the
+       background, and an interrupted context plays nothing until resumed. */
+    if(ac&&ac.state!=='running'&&ac.state!=='closed') ac.resume();
   }catch(e){}
   return ac;
+}
+/* The classic iOS unlock: start a one-sample silent buffer INSIDE the tap. WebKit only lets a
+   context make sound once something has been started from a gesture; scheduling the real call
+   for later in the same handler has not been reliable on every iOS version. */
+function unlock(A){
+  try{ var s=A.createBufferSource(); s.buffer=A.createBuffer(1,1,22050); s.connect(A.destination); s.start(0); }catch(e){}
 }
 function pipe(){
   var A=ctx(); if(!A) return false;
@@ -1827,9 +1835,18 @@ function pipe(){
 function onTap(){
   if(!armed||played) return;
   if(off()||(ok&&!ok())){ played=true; return; }
-  played=true; pipe();
+  played=true;
+  /* 11-15 evening, Sam: silent on his iPhone though it played in Chrome. The call used to be
+     scheduled straight onto a context that iOS may still have suspended, timed against a clock
+     that was not running yet. Now: unlock inside the tap, wait for resume() to settle, then
+     schedule against the running clock. */
+  var A=ctx(); if(!A) return;
+  unlock(A);
+  var done=false; function go(){ if(done) return; done=true; pipe(); }
+  if(A.state==='running') go();
+  else { try{ A.resume().then(go,function(){}); }catch(e){} setTimeout(function(){ if(A.state==='running') go(); },400); }
 }
-['touchend','click','keydown'].forEach(function(ev){
+['touchend','pointerup','click','keydown'].forEach(function(ev){
   document.addEventListener(ev,onTap,{capture:true,passive:true});
 });
 document.addEventListener('visibilitychange',function(){
