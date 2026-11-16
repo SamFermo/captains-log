@@ -1758,3 +1758,89 @@ return {
   }
 };
 })();
+
+/* ══ THE BOSUN'S CALL, 2026-11-15 ══════════════════════════════════════════════
+   Amy asked for the boatswain whistle every time she opens the Bridge, and Sam wanted it too:
+   "I'd love to get it as well ... Not for Ava though."
+
+   Why it lives HERE: family.js is loaded by exactly the two household pages, index.html (Sam)
+   and home.html (Amy), and never by nanny.html. So Ava cannot hear it on any page she can
+   open, by construction, with no name or address anywhere in this public file. A host calls
+   Bosun.arm() only after a household sign-in has landed; the gate never arms it.
+
+   Why it waits for a TAP: every browser, iOS Safari above all, refuses to start sound from a
+   page that has not been touched. On a restored session nothing has been touched, so a whistle
+   on load would simply be silent. It plays on the first tap after opening, once. Returning to
+   the page after it has been away for ten minutes or more counts as opening it again; a quick
+   app switch does not. The iPhone silent switch mutes it, deliberately (navigator.audioSession
+   is left alone so it never pipes at night on a silenced phone).
+
+   The call is synthesised, no audio file: a quick rise from 1.45k to 2.7kHz (Sam, 11-15, chosen by ear from four previews: short start and held note, slightly higher), a held note with a
+   light warble, a fall. Sine plus a little band-passed breath noise, peak gain 0.12.
+   Kill switch per device: localStorage bridge_bosun = 'off'. */
+(function(){
+"use strict";
+var ac=null, armed=false, played=false, ok=null, hiddenAt=0, REARM_MS=10*60*1000;
+function off(){ try{ return localStorage.getItem('bridge_bosun')==='off'; }catch(e){ return false; } }
+function ctx(){
+  try{
+    if(!ac){ var C=window.AudioContext||window.webkitAudioContext; if(C) ac=new C(); }
+    if(ac&&ac.state==='suspended') ac.resume();
+  }catch(e){}
+  return ac;
+}
+function pipe(){
+  var A=ctx(); if(!A) return false;
+  try{
+    var t=A.currentTime+0.03, out=A.createGain();
+    out.gain.value=1; out.connect(A.destination);
+    // Tone
+    var o=A.createOscillator(), g=A.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(1450,t);
+    o.frequency.exponentialRampToValueAtTime(2700,t+0.08);
+    o.frequency.setValueAtTime(2700,t+0.9);
+    o.frequency.exponentialRampToValueAtTime(1550,t+1.4);
+    var lfo=A.createOscillator(), lg=A.createGain();       // the warble on the held note
+    lfo.frequency.value=6.5; lg.gain.setValueAtTime(0,t);
+    lg.gain.linearRampToValueAtTime(0,t+0.12); lg.gain.linearRampToValueAtTime(16,t+0.3);
+    lg.gain.setValueAtTime(16,t+0.85); lg.gain.linearRampToValueAtTime(0,t+0.95);
+    lfo.connect(lg); lg.connect(o.frequency);
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(0.12,t+0.03);
+    g.gain.setValueAtTime(0.12,t+1.2);
+    g.gain.linearRampToValueAtTime(0,t+1.5);
+    o.connect(g); g.connect(out);
+    o.start(t); lfo.start(t); o.stop(t+1.55); lfo.stop(t+1.55);
+    // Breath
+    var len=Math.floor(A.sampleRate*1.55), buf=A.createBuffer(1,len,A.sampleRate), d=buf.getChannelData(0);
+    for(var i=0;i<len;i++) d[i]=Math.random()*2-1;
+    var n=A.createBufferSource(), bp=A.createBiquadFilter(), ng=A.createGain();
+    n.buffer=buf; bp.type='bandpass'; bp.frequency.value=2550; bp.Q.value=1.2;
+    ng.gain.setValueAtTime(0,t); ng.gain.linearRampToValueAtTime(0.018,t+0.03);
+    ng.gain.setValueAtTime(0.018,t+1.2); ng.gain.linearRampToValueAtTime(0,t+1.5);
+    n.connect(bp); bp.connect(ng); ng.connect(out);
+    n.start(t); n.stop(t+1.55);
+    return true;
+  }catch(e){ return false; }
+}
+function onTap(){
+  if(!armed||played) return;
+  if(off()||(ok&&!ok())){ played=true; return; }
+  played=true; pipe();
+}
+['touchend','click','keydown'].forEach(function(ev){
+  document.addEventListener(ev,onTap,{capture:true,passive:true});
+});
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){ hiddenAt=Date.now(); return; }
+  if(armed&&hiddenAt&&Date.now()-hiddenAt>=REARM_MS) played=false;
+});
+window.Bosun={
+  /* Call once a household sign-in has landed. `allowed`, optional, is checked at the tap:
+     home.html passes one so a no-access sign-in stays silent. */
+  arm:function(allowed){ ok=typeof allowed==='function'?allowed:null; armed=true; },
+  disarm:function(){ armed=false; },
+  play:pipe            // for testing from the console; still needs a prior tap on iOS
+};
+})();

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- HOME-BUILD: 2026-11-13-nanny-project
+<!-- HOME-BUILD: 2026-11-15-bosun
 
      2026-10-01 SPLIT: the tab panes and their data now live in family.js + family.css, shared with
      the Bridge, which carries the same tabs for Sam. This file keeps the shell: sign-in, header,
@@ -187,7 +187,7 @@ nav button.on .dot{background:#0b0b12;color:var(--mag)}
 
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-link.js?v=20261113n"></script>
-<script src="family.js?v=20261113n"></script>
+<script src="family.js?v=20261115b"></script>
 <script>
 (function(){
 "use strict";
@@ -221,7 +221,7 @@ function authErr(err){$('#gateErr').textContent='Sign-in failed. '+((err&&err.me
 var user=null, ME='amy', EMAIL='', HUB=null;
 auth.onAuthStateChanged(function(u){
   if(HUB){ HUB.stop(); HUB=null; }
-  if(!u||!u.email){ user=null; $('#gate').classList.remove('hide'); $('#app').classList.add('hide'); $('#nav').classList.add('hide'); return; }
+  if(!u||!u.email){ if(window.Bosun) window.Bosun.disarm(); user=null; $('#gate').classList.remove('hide'); $('#app').classList.add('hide'); $('#nav').classList.add('hide'); return; }
   user=u; EMAIL=(u.email||'').toLowerCase();
   ME = window.BRIDGE_ALLOWED.indexOf(EMAIL)>=0 ? 'sam' : 'amy';
   $('#gate').classList.add('hide'); $('#app').classList.remove('hide'); $('#nav').classList.remove('hide');
@@ -233,6 +233,9 @@ auth.onAuthStateChanged(function(u){
   $('#elb').textContent = ME==='sam' ? 'Sam' : 'Amy';
   var h=HUB=window.FamilyHub.create({db:db,me:ME,email:EMAIL,pane:$('#pane'),root:document,
     onChange:render, setTab:setTab, signOut:function(){auth.signOut();}});
+  /* The bosun's call (family.js, 2026-11-15): first tap after opening, Sam and Amy only.
+     A sign-in the rules refuse stays silent. Ava's page never loads family.js at all. */
+  if(window.Bosun) window.Bosun.arm(function(){ return !(HUB&&HUB.status().denied); });
   u.getIdToken().then(function(){h.start();}).catch(function(){h.start();});
 });
 

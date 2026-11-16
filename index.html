@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BRIDGE-BUILD: 2026-11-13-nanny-project
+<!-- BRIDGE-BUILD: 2026-11-15-bosun
 
      A build stamp, added 2026-08-06 because verifying a deploy was needlessly hard
      without one. The only way to tell the served file from the local one was to
@@ -41,7 +41,7 @@
      costs the family tabs and never the Bridge. -->
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-link.js?v=20261113n"></script>
-<script src="family.js?v=20261113n"></script>
+<script src="family.js?v=20261115b"></script>
 
 <style>
 /* Orbitron 600, subset to the sixteen glyphs the clock actually uses
@@ -3307,6 +3307,9 @@ auth.onAuthStateChanged(function(u){
   $('#hbNav').classList.remove('hide');
   famStart(u);
   armArrivalWatchdog();
+  /* The bosun's call (family.js, 2026-11-15). Armed only here, on Sam's own landing; the
+     household redirect above and the gate never arm it. It plays on the first tap. */
+  if(window.Bosun) window.Bosun.arm();
   // Wait for a real ID token before the first read. onAuthStateChanged resolves as soon as
   // the user object exists, which is EARLIER than the Firestore SDK having a token to send —
   // so reading immediately raced and came back permission-denied on a perfectly valid
@@ -3318,7 +3321,7 @@ auth.onAuthStateChanged(function(u){
   u.getIdToken().then(function(){ load(); }).catch(function(){ load(); });
 });
 var bootedFor=null;
-function showGate(){$('#boot').classList.add('off');$('#gate').classList.add('on');$('#app').classList.add('hide');
+function showGate(){if(window.Bosun) window.Bosun.disarm();$('#boot').classList.add('off');$('#gate').classList.add('on');$('#app').classList.add('hide');
   var n=$('#hbNav'); if(n) n.classList.add('hide');
   if(HUB){ HUB.stop(); HUB=null; }}
 
