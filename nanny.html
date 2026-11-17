@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- NANNY-BUILD: 2026-11-13-clock
+<!-- NANNY-BUILD: 2026-11-17-paybox
      Ava's page (NANNY-SPEC.md §3b, §13). Its own Firebase project (west-family-nanny) through
      nanny-link.js, so a household employee never signs into the restaurant's project.
      THIS FILE CONTAINS NO DATA. The repo is public: every word about the family, the schedule and
@@ -71,6 +71,8 @@ ul{margin:0 0 4px 18px;padding:0;line-height:1.5}
 details summary{cursor:pointer;color:var(--ac);font:500 14px/1.4 var(--sans)}
 .bar{position:sticky;top:8px;z-index:5;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:10px}
 .hide{display:none}
+.paybox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;background:var(--panel2)}
+.paybox .row{padding:6px 0}
 .clock{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 8px}
 .cbtn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;min-height:78px;padding:10px 12px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
 .cbtn b{font:700 18px/1 var(--disp);letter-spacing:.08em;text-transform:uppercase}
@@ -243,6 +245,13 @@ function paint(force){
   var sg=el('div','seg','<button type="button" class="'+(PREV?'':'on')+'">This period</button><button type="button" class="'+(PREV?'on':'')+'">Last period</button>');
   sg.children[0].onclick=function(){ PREV=false; FORM=null; DRAFT=''; paint(true); }; sg.children[1].onclick=function(){ PREV=true; FORM=null; DRAFT=''; paint(true); };
   hc.appendChild(sg);
+  /* When pay happens (Sam, 2026-11-17): the period, the Monday the family sends hours to payroll,
+     and payday, worked out from the same pay-period math as the hours. */
+  var sent=N.addDays(N.periodEnd(vp),1), past=N.payday(vp)<t;
+  if(vp>=N.ANCHOR) hc.appendChild(el('div','paybox',
+    '<div class="row"><span class="k">'+(PREV?'Last pay period':'This pay period')+'</span><span class="v">'+esc(dayLabel(vp))+' – '+esc(dayLabel(N.periodEnd(vp)))+'</span></div>'+
+    '<div class="row"><span class="k">Hours sent to payroll</span><span class="v">'+esc(dayLabel(sent))+'</span></div>'+
+    '<div class="row"><span class="k">'+(past?'Paid':'Payday')+'</span><span class="v"><b>'+esc(dayLabel(N.payday(vp)))+'</b> · direct deposit</span></div>'));
   if(gate(hc,k2,'your hours')){
     var days=(S[k2].data&&S[k2].data.days)||{}, ks3=Object.keys(days).sort(), tot=N.periodTotals(days);
     if(!ks3.length) hc.appendChild(el('div','quiet','No hours logged in this pay period yet.'));
@@ -254,7 +263,7 @@ function paint(force){
       tb.innerHTML=h+'</tbody>'; hc.appendChild(tb);
       hc.appendChild(el('div','tot','<div><span class="k">Paid hours</span><br><b>'+hrs(tot.minutes)+'</b></div><div class="v"><span class="k">Days</span><br><b>'+ks3.filter(function(k){return !days[k].cancelled;}).length+'</b></div>'));
     }
-    hc.appendChild(el('div','quiet','Paid hours follow the pay section of your agreement, below. Pay stubs come from the payroll service.'));
+    hc.appendChild(el('div','quiet','Pay periods run Monday to Sunday, two weeks at a time. The Monday after a period ends, the family checks your hours and sends them to payroll, so flag anything that looks wrong before then. Pay arrives by direct deposit on the Friday of that week, every other Friday. Paid hours follow the pay section of your agreement, below; pay stubs come from the payroll service.'));
     var opts=ks3.slice(); if(!PREV&&opts.indexOf(t)<0&&plan) opts.push(t);
     if(!FORM){ var fb=el('button','lnk','Something\'s wrong with a time?'); fb.type='button'; fb.onclick=function(){ FORM={date:opts[opts.length-1]||t}; DRAFT=''; paint(true); }; hc.appendChild(fb); }
     else hc.appendChild(flagForm(opts.length?opts:[t]));
