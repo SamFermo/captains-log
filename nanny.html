@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- NANNY-BUILD: 2026-11-17-paybox
+<!-- NANNY-BUILD: 2026-11-18-fridays
      Ava's page (NANNY-SPEC.md §3b, §13). Its own Firebase project (west-family-nanny) through
      nanny-link.js, so a household employee never signs into the restaurant's project.
      THIS FILE CONTAINS NO DATA. The repo is public: every word about the family, the schedule and
@@ -82,6 +82,14 @@ details summary{cursor:pointer;color:var(--ac);font:500 14px/1.4 var(--sans)}
 .cbtn.done b{color:var(--ac)}
 .cbtn:disabled{cursor:default}
 .cbtn:disabled:not(.done){opacity:.45}
+.fri{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:10px;padding:11px 12px;margin-top:8px;font:400 15px/1.3 var(--sans);cursor:pointer}
+.fri .ck{width:22px;height:22px;border:1.5px solid var(--mute);border-radius:6px;display:flex;align-items:center;justify-content:center;font:700 14px/1 var(--sans);flex:none}
+.fri.on{border-color:var(--ac)}
+.fri.on .ck{background:var(--ac);border-color:var(--ac);color:#0b0b12}
+.fri .ord{margin-left:auto;font:500 11px/1 var(--mono);letter-spacing:.04em;color:var(--mute);text-transform:uppercase}
+.fri:disabled{cursor:default}
+.frtop{font:700 20px/1.35 var(--disp);letter-spacing:.04em;margin:6px 0 4px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:12px}
 footer{margin-top:30px;color:var(--faint);font:500 12px/1.5 var(--mono)}
 </style>
 </head>
@@ -138,7 +146,12 @@ function start(){
   src('flags',db.collection('flags'),true);
   src('rt',db.collection('routine').doc('main'));
   src('ag',db.collection('docs').doc('agreement'));
+  /* Fridays (Sam, 2026-11-18): this month's and next month's, once the family sends them. */
+  src('fr0',db.collection('fridays').doc(t.slice(0,7)));
+  src('fr1',db.collection('fridays').doc(nextMonth(t.slice(0,7))));
 }
+function nextMonth(m){ var p=m.split('-'); return new Date(Date.UTC(+p[0],+p[1],1)).toISOString().slice(0,7); }
+var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'], ORD=['1st','2nd','3rd','4th','5th'];
 /* A phone left open overnight moves to the new day (and a new pay period or week). */
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&L.user()&&DAY&&DAY!==laDate(0)) start(); });
 
@@ -238,6 +251,9 @@ function paint(force){
     b.appendChild(cc);
   });
 
+  /* Fridays */
+  ['fr0','fr1'].forEach(function(k){ paintFridays(b,k); });
+
   /* Hours */
   var pid=N.periodStart(t), vp=PREV?N.periodStart(N.addDays(pid,-1)):pid, k2=PREV?'prev':'per';
   b.appendChild(el('div','sec','My hours<em>'+esc(dayLabel(vp))+' – '+esc(dayLabel(N.periodEnd(vp)))+' · payday '+esc(dayLabel(N.payday(vp)))+'</em>'));
@@ -299,6 +315,70 @@ function paint(force){
       ac.appendChild(dt); } }
   b.appendChild(ac);
   app.appendChild(b);
+}
+/* Fridays (Sam, 2026-11-18). The family ranks the month's Fridays and sends them. Ava sees the
+   top two and can take them, or tap "Those don't work for me" to see every Friday in the order
+   the family would like them and pick any two, keeping one of the top two if only one is a
+   conflict. Once she answers, the two are agreed; a change after that goes through a note. */
+var FRI={}, FRISAVING=false;
+function paintFridays(b,k){
+  var s=S[k]; if(!s||!s.ready) return;
+  var mo=s.data&&s.data.month||'';
+  if(s.err){ b.appendChild(el('div','sec','Fridays')); var ec=el('div','card'); gate(ec,k,'the Fridays'); b.appendChild(ec); return; }
+  var d=s.data; if(!d||!Array.isArray(d.order)||d.order.length<2) return;
+  var name=MONTHS[+mo.slice(5)-1]||'', a=d.answer&&d.answer.v===d.version?d.answer:null, t=laDate(0);
+  if(a&&a.picked.every(function(x){ return x<t; })) return;
+  b.appendChild(el('div','sec',esc(name)+' Fridays<em>two a month</em>'));
+  var c=el('div','card');
+  if(a){
+    c.appendChild(el('div','frtop',a.picked.slice().sort().map(function(x){ return esc(dayLabel(x)); }).join(' and ')));
+    c.appendChild(el('div','quiet','Agreed'+(a.at?' '+esc(ts(a.at)):'')+'. These show up in your week once the family posts it. If something changes, text Sam or Amy.'));
+    b.appendChild(c); return;
+  }
+  /* Keyed by month AND version: a month rollover or a re-send never inherits another list's picks. */
+  var fk=d.month+':'+d.version, st=FRI[fk]; if(!st) st=FRI[fk]={open:false,pick:d.order.slice(0,2)};
+  var shownV=d.version, shownM=d.month, shownTop=d.order.slice(0,2), shownOrder=d.order.slice();
+  if(!st.open){
+    c.appendChild(el('div','quiet','The family would like you on these two Fridays:'));
+    c.appendChild(el('div','frtop',esc(dayLabel(d.order[0]))+' and '+esc(dayLabel(d.order[1]))));
+    var r=el('div','acts'), ok=el('button','btn pri','These work'), no=el('button','lnk','Those don\'t work for me');
+    ok.type=no.type='button'; ok.disabled=FRISAVING;
+    ok.onclick=function(){ answerFridays(shownM,shownV,shownTop,fk); };
+    no.onclick=function(){ st.open=true; paint(true); };
+    r.appendChild(ok); r.appendChild(no); c.appendChild(r);
+  }else{
+    c.appendChild(el('div','quiet','Here are all the '+esc(name)+' Fridays the family needs, <b>in the order they\'d most like them</b>. Pick the two that work for you. If only one of the top two is a problem, keep the other one.'));
+    d.order.forEach(function(x,i){
+      var on=st.pick.indexOf(x)>=0, bt=el('button','fri'+(on?' on':''),'<span class="ck">'+(on?'✓':'')+'</span><span><b>'+esc(dayLabel(x))+'</b></span><span class="ord">'+ORD[i]+' choice</span>');
+      bt.type='button'; bt.disabled=FRISAVING;
+      bt.onclick=function(){ var j=st.pick.indexOf(x);
+        if(j>=0) st.pick.splice(j,1);
+        else if(st.pick.length>=2){ flash('You can pick two. Untick one first.'); return; }
+        else st.pick.push(x);
+        paint(true); };
+      c.appendChild(bt);
+    });
+    var r2=el('div','acts'), go=el('button','btn pri','Send my two Fridays'), bk=el('button','lnk','Back');
+    go.type=bk.type='button'; go.disabled=FRISAVING||st.pick.length!==2;
+    go.onclick=function(){ answerFridays(shownM,shownV,shownOrder.filter(function(x){ return st.pick.indexOf(x)>=0; }),fk); };
+    bk.onclick=function(){ st.open=false; st.pick=d.order.slice(0,2); paint(true); };
+    r2.appendChild(go); r2.appendChild(bk); c.appendChild(r2);
+    c.appendChild(el('div','quiet','None of these work? Text Sam or Amy and they\'ll sort it out with you.'));
+  }
+  b.appendChild(c);
+}
+/* The month and version are the ones on screen when she tapped, never a newer snapshot (Odo). */
+function answerFridays(month,v,picked,fk){
+  if(FRISAVING||picked.length!==2) return;
+  var u=L.user(); if(!u) return;
+  var ref=L.db.collection('fridays').doc(month);
+  FRISAVING=true; paint(true);
+  L.db.runTransaction(function(tx){ return tx.get(ref).then(function(rs){ var x=rs.exists?rs.data():null;
+    if(!x||x.version!==v) throw stopErr('The family just changed the Fridays. Have a look at the new list.');
+    if(x.answer) throw stopErr('These Fridays are already answered.');
+    tx.update(ref,{answer:{picked:picked,v:v,by:u.email,at:firebase.firestore.FieldValue.serverTimestamp()}}); }); })
+  .then(function(){ FRISAVING=false; delete FRI[fk]; flash('Thanks! '+picked.map(function(x){ return dayLabel(x); }).join(' and ')+' are set.'); paint(true); })
+  .catch(function(e){ FRISAVING=false; flash(e&&e.mine?e.message:'Couldn\'t send ('+((e&&e.code)||e)+'). Try again, or text Sam or Amy.'); paint(true); });
 }
 /* Clock in/out. Today only; the server checks the same things the rules do, but they are
    checked here first so the message is plain. */

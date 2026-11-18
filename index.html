@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BRIDGE-BUILD: 2026-11-15-bosun
+<!-- BRIDGE-BUILD: 2026-11-18-fridays
 
      A build stamp, added 2026-08-06 because verifying a deploy was needlessly hard
      without one. The only way to tell the served file from the local one was to
@@ -41,7 +41,7 @@
      costs the family tabs and never the Bridge. -->
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-link.js?v=20261113n"></script>
-<script src="family.js?v=20261115c"></script>
+<script src="family.js?v=20261118f"></script>
 
 <style>
 /* Orbitron 600, subset to the sixteen glyphs the clock actually uses
@@ -3342,7 +3342,7 @@ function famMount(){
   if(FAM_ROOT) return true;
   var host=$('#famHost'); if(!host||!host.attachShadow) return false;
   FAM_ROOT=host.attachShadow({mode:'open'});
-  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261113n';
+  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261118f';
   FAM_PANE=document.createElement('div');
   FAM_ROOT.appendChild(ln); FAM_ROOT.appendChild(FAM_PANE);
   return true;
