@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- HOME-BUILD: 2026-11-18-fridays
+<!-- HOME-BUILD: 2026-11-18-push
 
      2026-10-01 SPLIT: the tab panes and their data now live in family.js + family.css, shared with
      the Bridge, which carries the same tabs for Sam. This file keeps the shell: sign-in, header,
@@ -48,6 +48,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bridge">
+<link rel="manifest" href="hub.webmanifest">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>Bridge</title>
 <script>window.FIREBASE_CONFIG={apiKey:"AIzaSyByAhPS7C86jXG-8y9EQGNbMwncmBPl9oc",authDomain:"sf-staff-portal.firebaseapp.com",projectId:"sf-staff-portal",storageBucket:"sf-staff-portal.firebasestorage.app",messagingSenderId:"395019590035",appId:"1:395019590035:web:d7fcccb093b09b9cb67066"};</script>
@@ -59,6 +60,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js"></script>
 <style>
 /* ══ LCARS, NIGHT ONLY ═════════════════════════════════════════════════════
    Sam, 2026-09-23: "match the star trek design style, focused on a dark night version, not
@@ -151,7 +153,7 @@ nav button .dot{position:absolute;top:6px;left:9px;min-width:18px;height:18px;bo
   background:var(--mag);color:#fff;font:700 11px/18px var(--sans);letter-spacing:0;padding:0 5px;text-align:center}
 nav button.on .dot{background:#0b0b12;color:var(--mag)}
 </style>
-<link rel="stylesheet" href="family.css?v=20261118f">
+<link rel="stylesheet" href="family.css?v=20261118p">
 </head>
 <body>
 
@@ -186,8 +188,8 @@ nav button.on .dot{background:#0b0b12;color:var(--mag)}
 </nav>
 
 <script src="nanny-core.js?v=20261113n"></script>
-<script src="nanny-link.js?v=20261113n"></script>
-<script src="family.js?v=20261118f"></script>
+<script src="nanny-link.js?v=20261118p"></script>
+<script src="family.js?v=20261118p"></script>
 <script>
 (function(){
 "use strict";
@@ -245,6 +247,10 @@ try{ TAB=localStorage.getItem('hub.tab')||'today'; }catch(e){}
 /* 2026-11-08: the October tab is retired; a phone that last sat on it opens on Info, where
    October now lives under Past months. */
 if(TAB==='oct'){ TAB='info'; try{localStorage.setItem('hub.tab',TAB);}catch(e){} }
+/* A tapped notification opens home.html#nanny (NANNY-SPEC.md §17). */
+if(location.hash==='#nanny') TAB='nanny';
+window.addEventListener('hashchange',function(){ if(location.hash==='#nanny'){ setTab('nanny',true); } });
+if(window.NannyLink&&NannyLink.onOpen) NannyLink.onOpen(function(u){ if(/#nanny$/.test(u)) setTab('nanny',true); });
 document.querySelectorAll('#nav button').forEach(function(b){
   b.addEventListener('click',function(){
     TAB=b.getAttribute('data-t'); try{localStorage.setItem('hub.tab',TAB);}catch(e){}

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BRIDGE-BUILD: 2026-11-18-fridays
+<!-- BRIDGE-BUILD: 2026-11-18-push
 
      A build stamp, added 2026-08-06 because verifying a deploy was needlessly hard
      without one. The only way to tell the served file from the local one was to
@@ -21,6 +21,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bridge">
+<link rel="manifest" href="bridge.webmanifest">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <title>The Bridge</title>
 
@@ -35,13 +36,14 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js"></script>
 <!-- The family tabs (Today, To-do, Meals, Info, October), shared with home.html so Sam's copy
      and Amy's can never drift. Defer-free on purpose: it only defines FamilyHub, it runs
      nothing, and the app script checks for it rather than assuming it, so a missing file
      costs the family tabs and never the Bridge. -->
 <script src="nanny-core.js?v=20261113n"></script>
-<script src="nanny-link.js?v=20261113n"></script>
-<script src="family.js?v=20261118f"></script>
+<script src="nanny-link.js?v=20261118p"></script>
+<script src="family.js?v=20261118p"></script>
 
 <style>
 /* Orbitron 600, subset to the sixteen glyphs the clock actually uses
@@ -3342,7 +3344,7 @@ function famMount(){
   if(FAM_ROOT) return true;
   var host=$('#famHost'); if(!host||!host.attachShadow) return false;
   FAM_ROOT=host.attachShadow({mode:'open'});
-  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261118f';
+  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261118p';
   FAM_PANE=document.createElement('div');
   FAM_ROOT.appendChild(ln); FAM_ROOT.appendChild(FAM_PANE);
   return true;
@@ -3355,7 +3357,11 @@ function famStart(u){
     onTodo:famTodoTick, todoNote:homeNoteText,
     signOut:function(){ auth.signOut(); }});
   u.getIdToken().then(function(){h.start();}).catch(function(){h.start();});
+  /* A tapped notification opens index.html#nanny (NANNY-SPEC.md §17). */
+  if(location.hash==='#nanny') setTimeout(function(){ hbSetTab('nanny'); },0);
 }
+window.addEventListener('hashchange',function(){ if(location.hash==='#nanny'&&HUB) hbSetTab('nanny'); });
+if(window.NannyLink&&NannyLink.onOpen) NannyLink.onOpen(function(u){ if(/#nanny$/.test(u)&&HUB) hbSetTab('nanny'); });
 function hbSub(){
   var d=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',weekday:'short'}).format(new Date());
   var st=HUB?HUB.status():null;

@@ -465,3 +465,5 @@ a.sc-nl span{color:var(--t-cyan)}
 .nn-fri.off .dl,.nn-fri.off .rk{color:var(--ink-faint)}
 .nn-fri .nn-chip{min-width:34px;padding:7px 9px}
 .nn-fri .nn-chip:disabled{opacity:.35;cursor:default}
+.nn-push{display:grid;gap:8px}
+.nn-push p{margin:0;font-size:13.5px;line-height:1.5;color:var(--ink-soft)}

@@ -1,0 +1,7 @@
+{
+ "name": "Bridge",
+ "short_name": "Bridge",
+ "start_url": "home.html",
+ "scope": "./",
+ "display": "standalone"
+}

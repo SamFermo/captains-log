@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- NANNY-BUILD: 2026-11-18-fridays
+<!-- NANNY-BUILD: 2026-11-18-push
      Ava's page (NANNY-SPEC.md §3b, §13). Its own Firebase project (west-family-nanny) through
      nanny-link.js, so a household employee never signs into the restaurant's project.
      THIS FILE CONTAINS NO DATA. The repo is public: every word about the family, the schedule and
@@ -16,14 +16,17 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nanny">
+<link rel="manifest" href="nanny.webmanifest">
+<link rel="apple-touch-icon" href="nanny-icon-180.png">
 <title>Nanny</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Antonio:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js"></script>
 <script src="nanny-core.js?v=20261113n"></script>
-<script src="nanny-link.js?v=20261113n"></script>
+<script src="nanny-link.js?v=20261118p"></script>
 <style>
 :root{--bg:#0d1117;--panel:#141b24;--panel2:#1a2330;--line:#243040;--ink:#eef2f6;--soft:#c3ccd6;--mute:#8b97a5;--faint:#64707d;
   --ac:#7fc8a9;--warn:#f0b86e;--bad:#e88a9a;--r:12px;--disp:'Antonio',sans-serif;--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',monospace}
@@ -155,18 +158,26 @@ var MONTHS=['January','February','March','April','May','June','July','August','S
 /* A phone left open overnight moves to the new day (and a new pay period or week). */
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&L.user()&&DAY&&DAY!==laDate(0)) start(); });
 
-function showErr(){ var e=L.error(); $('#gateErr').textContent=e?'Sign-in failed. '+e:''; $('#gateErr').classList.toggle('hide',!e); }
+var OFFWARN='';
+function showErr(){ var e=L.error(), t=(e?'Sign-in failed. '+e:'')+(OFFWARN?(e?' ':'')+OFFWARN:''); $('#gateErr').textContent=t; $('#gateErr').classList.toggle('hide',!t); }
 $('#signin').onclick=function(){ var b=$('#signin'); b.disabled=true; $('#gateErr').classList.add('hide');
   L.connect('').then(function(){ b.disabled=false; showErr(); },function(){ b.disabled=false; showErr(); }); };
 L.on(function(u){
   UN.forEach(function(f){ try{f();}catch(e){} }); UN=[]; S={};
   if(!L.user()){ $('#gate').classList.remove('hide'); $('#app').classList.add('hide'); $('#foot').classList.add('hide'); showErr(); return; }
   $('#gate').classList.add('hide'); $('#app').classList.remove('hide'); $('#foot').classList.remove('hide');
-  $('#foot').innerHTML='Signed in as '+esc(L.email())+' · <button class="lnk" id="so" type="button">Sign out</button>';
-  $('#so').onclick=function(){ L.disconnect(); };
+  paintFoot();
   start(); paint();
 });
 
+function paintFoot(){
+  $('#foot').innerHTML='Signed in as '+esc(L.email())+' · <button class="lnk" id="so" type="button">Sign out</button>'+pushFoot();
+  $('#so').onclick=function(){ L.disconnect().then(function(r){ if(r&&r.pushOff===false) alertOff(); }); };
+  var on=$('#pushOn'), off=$('#pushOff');
+  if(on) on.onclick=function(){ try{ localStorage.removeItem('nnPushNo'); }catch(e){} paint(true); window.scrollTo(0,0); };
+  if(off) off.onclick=function(){ off.disabled=true; L.push.disable().then(function(ok){ flash(ok?'Notifications are off for this phone. One already on its way may still arrive.':'Couldn\'t reach the server to turn notifications off. Check your connection and tap Turn off again.'); paint(true); }); };
+}
+function alertOff(){ OFFWARN='You\'re signed out, but this phone couldn\'t confirm notifications were turned off (no connection). Sign in again and tap Turn off, or turn off notifications for this page in Settings.'; showErr(); }
 function gate(b,k,what){ var s=S[k];
   if(!s||!s.ready){ b.appendChild(el('div','quiet','Loading '+what+'…')); return false; }
   if(s.err==='permission-denied'){ b.appendChild(el('div','miss','<b>This account can\'t see '+esc(what)+'.</b> If you signed in with a different Google account than the one you gave the family, sign out below and use that one.')); return false; }
@@ -195,6 +206,7 @@ function paint(force){
   if(!L.user()) return;
   if(!force&&typing()){ HELD=true; return; }
   var fl=$('#flash'); fl.textContent=FLASH; fl.classList.toggle('hide',!FLASH);
+  paintFoot();
   var app=$('#app'), b=el('div'); app.innerHTML='';
   /* Everything denied = this Google account is not on the list. One message, not seven. */
   var ks=Object.keys(S); if(ks.length&&ks.every(function(k){ return S[k].ready&&S[k].err==='permission-denied'; })){
@@ -202,6 +214,8 @@ function paint(force){
     app.appendChild(b); return; }
   var t=laDate(0), per=S.per&&S.per.data, todayHours=per&&per.days&&per.days[t];
   var wkd=S.wk&&S.wk.data, plan=wkd&&wkd.days&&wkd.days[t];
+
+  pushCard(b);
 
   /* Today */
   b.appendChild(el('div','sec','Today<em>'+esc(wdOf(t)+' '+dayLabel(t).replace('Today',''))+'</em>'));
@@ -315,6 +329,32 @@ function paint(force){
       ac.appendChild(dt); } }
   b.appendChild(ac);
   app.appendChild(b);
+}
+/* Notifications (Sam, 2026-11-18; NANNY-SPEC.md §17): a push when the family posts the week,
+   sends the Fridays or answers a note. Asked once; "Not now" hides it for two weeks. */
+var PUSHBUSY=false;
+function pushLater(){ try{ return Date.now()-(+localStorage.getItem('nnPushNo')||0)<14*864e5; }catch(e){ return false; } }
+function pushCard(b){
+  var P=L.push, st=P?P.state():'unsupported';
+  if(st==='on'||st==='unsupported'||pushLater()) return;
+  var c=el('div','card');
+  if(st==='home-screen') c.innerHTML='<b>Get a notification when the family posts your schedule</b><p class="quiet" style="margin:6px 0 0">On iPhone this works from the home screen: tap the Share button, then <b>Add to Home Screen</b>, then open Nanny from that icon and turn notifications on there.</p>';
+  else if(st==='blocked') c.innerHTML='<b>Notifications are blocked for this page.</b><p class="quiet" style="margin:6px 0 0">Turn them on in your phone\'s Settings, under Notifications, then come back here.</p>';
+  else c.innerHTML='<b>Get a notification when the family posts your schedule, sends your Fridays or answers a note.</b>';
+  var r=el('div','acts');
+  if(st==='off'){ var on=el('button','btn pri','Turn on notifications'); on.type='button'; on.disabled=PUSHBUSY;
+    on.onclick=function(){ PUSHBUSY=true; paint(true);
+      P.enable().then(function(s){ PUSHBUSY=false; flash(s==='on'?'Notifications are on for this phone.':s==='blocked'?'Notifications were blocked. You can allow them in your phone\'s Settings.':'Notifications are still off.'); paint(true); },
+        function(e){ PUSHBUSY=false; flash('Couldn\'t confirm notifications are on ('+((e&&e.code)||(e&&e.message)||e)+'). Try again'+(L.push.state()==='on'?', or tap Turn off at the bottom if you don\'t want them':'')+'.'); paint(true); }); };
+    r.appendChild(on); }
+  var no=el('button','lnk','Not now'); no.type='button'; no.onclick=function(){ try{ localStorage.setItem('nnPushNo',String(Date.now())); }catch(e){} paint(true); };
+  r.appendChild(no); c.appendChild(r); b.appendChild(c);
+}
+function pushFoot(){
+  var P=L.push, st=P?P.state():'unsupported';
+  if(st==='on') return ' · Notifications on · <button class="lnk" id="pushOff" type="button">Turn off</button>';
+  if(st==='off'||st==='home-screen') return ' · Notifications off · <button class="lnk" id="pushOn" type="button">Turn on</button>';
+  return '';
 }
 /* Fridays (Sam, 2026-11-18). The family ranks the month's Fridays and sends them. Ava sees the
    top two and can take them, or tap "Those don't work for me" to see every Friday in the order

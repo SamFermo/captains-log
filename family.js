@@ -1397,14 +1397,42 @@ function paintNanny(b){
     c.appendChild(bt); b.appendChild(c); return;
   }
   if(SRC.nnPubNow.wk&&SRC.nnPubNow.wk!==nnWeekOf(laDate(0))) resub('nnPubNow');
+  paintNnPush(b,L);
   paintNnFlags(b);
   nnHoursPart(b);
   paintNnSchedule(b);
   paintNnFridays(b);
   paintNnRoutine(b);
   var ft=el('div','quiet nn-who','Ava\'s page: connected as '+esc(L.email())+' · ');
-  var dc=el('button','lnk','Disconnect'); dc.type='button'; dc.onclick=function(){ L.disconnect(); };
-  ft.appendChild(dc); b.appendChild(ft);
+  var dc=el('button','lnk','Disconnect'); dc.type='button';
+  dc.onclick=function(){ L.disconnect().then(function(r){ if(r&&r.pushOff===false) flash('Disconnected, but this phone couldn\'t confirm notifications were turned off (no connection). Connect again and tap Turn off.'); }); };
+  ft.appendChild(dc);
+  var pst=L.push?L.push.state():'unsupported';
+  if(pst==='on'){ ft.appendChild(document.createTextNode(' · Notifications on · ')); var po=el('button','lnk','Turn off'); po.type='button';
+    po.onclick=function(){ po.disabled=true; L.push.disable().then(function(ok){ flash(ok?'Notifications are off on this phone. One already on its way may still arrive.':'Couldn\'t reach the server to turn notifications off. Check the connection and tap Turn off again.'); render(); }); }; ft.appendChild(po); }
+  else if(pst==='off'||pst==='home-screen'){ ft.appendChild(document.createTextNode(' · Notifications off · ')); var pn=el('button','lnk','Turn on'); pn.type='button';
+    pn.onclick=function(){ try{ localStorage.removeItem('nnPushNo'); }catch(e){} render(); }; ft.appendChild(pn); }
+  b.appendChild(ft);
+}
+/* Notifications on this phone (Sam, 2026-11-18; NANNY-SPEC.md §17): Ava answers her Fridays or
+   sends a note -> a push to Sam's and Amy's phones. Asked once; "Not now" hides it two weeks. */
+var NN_PUSHBUSY=false;
+function paintNnPush(b,L){
+  var P=L.push, st=P?P.state():'unsupported', later=false;
+  try{ later=Date.now()-(+localStorage.getItem('nnPushNo')||0)<14*864e5; }catch(e){}
+  if(st==='on'||st==='unsupported'||later) return;
+  var c=el('div','card nn nn-push');
+  c.innerHTML=st==='home-screen'?'<b>Get a notification when Ava answers or sends a note</b><p class="quiet">On iPhone this works from the home-screen icon: open the Bridge from your home screen and turn it on there. If you don\'t have the icon, tap Share, then Add to Home Screen.</p>':
+    st==='blocked'?'<b>Notifications are blocked for this page.</b><p class="quiet">Allow them in your phone\'s Settings, under Notifications.</p>':
+    '<b>Get a notification when Ava answers her Fridays or sends a note.</b>';
+  var r=el('div','nn-fb');
+  if(st==='off'){ var on=el('button','btn pri','Turn on notifications'); on.type='button'; on.disabled=NN_PUSHBUSY;
+    on.onclick=function(){ NN_PUSHBUSY=true; render(true);
+      P.enable().then(function(s){ NN_PUSHBUSY=false; flash(s==='on'?'Notifications are on for this phone.':s==='blocked'?'Notifications were blocked. Allow them in your phone\'s Settings.':'Notifications are still off.'); render(); },
+        function(e){ NN_PUSHBUSY=false; flash('Couldn\'t confirm notifications are on ('+((e&&e.code)||(e&&e.message)||e)+'). Try again'+(P.state()==='on'?', or tap Turn off at the bottom if you don\'t want them':'')+'.'); render(); }); };
+    r.appendChild(on); }
+  var no=el('button','lnk','Not now'); no.type='button'; no.onclick=function(){ try{ localStorage.setItem('nnPushNo',String(Date.now())); }catch(e){} render(); };
+  r.appendChild(no); c.appendChild(r); b.appendChild(c);
 }
 
 function paintNnFlags(b){
