@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BRIDGE-BUILD: 2026-11-18-push
+<!-- BRIDGE-BUILD: 2026-11-26-travel-workout
 
      A build stamp, added 2026-08-06 because verifying a deploy was needlessly hard
      without one. The only way to tell the served file from the local one was to
@@ -3570,6 +3570,9 @@ function load(){
        `meters` the day's rowed distance. Coerced the same way home_xp is, because
        an old doc carries none of the new keys and NaN in a sum poisons the ledger. */
     state.workout=!!s.workout;
+    /* TRAVEL WORKOUT, 2026-11-26 (Hawaii, no rower): a row tick earned by a substitute
+       session. Counts for the row streak and the row's points; carries no meters. */
+    state.rowSub=!!s.row_sub;
     state.str=!!s.str;
     state.meters=+(s.meters||0)||0;
     state.rowSecs=+(s.row_secs||0)||0;
@@ -3836,7 +3839,7 @@ function saveState(){
       water:state.water,cider:!!state.cider,vits:!!state.vits,
       intake_jp:!!state.intakeJp,routine_jp:!!state.routineJp,
       home_seen:state.homeSeen||[],home_xp:state.homeXp||0,study:!!state.study,
-      workout:!!state.workout,str:!!state.str,meters:state.meters||0,
+      workout:!!state.workout,row_sub:!!state.rowSub,str:!!state.str,meters:state.meters||0,
       row_secs:state.rowSecs||0,strokes:state.strokes||0,pushups:state.pushups||0,
       plank_secs:state.plankSecs||0,
       orders_seen:state.ordersSeen||'',
@@ -4216,7 +4219,8 @@ function workoutRow(){
   rowP.appendChild(rHint);
   var rActs=el('div','trn-acts');
   var bLog=btn('trn-pri','Log row'), bEdit=btn('trn-quiet','Edit numbers'), bUndoRow=btn('trn-quiet','Undo log');
-  rActs.appendChild(bLog); rActs.appendChild(bEdit); rActs.appendChild(bUndoRow);
+  var bSub=btn('trn-sec','No rower: travel workout','No rower today: log a travel workout in place of the row');
+  rActs.appendChild(bLog); rActs.appendChild(bEdit); rActs.appendChild(bUndoRow); rActs.appendChild(bSub);
   rowP.appendChild(rActs);
   box.appendChild(rowP);
   var editing=false;
@@ -4256,7 +4260,8 @@ function workoutRow(){
     takeDraft();
     var complete=(state.meters||0)>0 && (state.rowSecs||0)>0;
     if(complete && !state.workout && !rowUndone()){ state.workout=true; }
-    if(state.workout && !complete) state.workout=false;   // a cleared field un-logs; nothing half-scored
+    if(complete) state.rowSub=false;   // a real row supersedes a travel workout
+    if(state.workout && !complete && !state.rowSub) state.workout=false;   // a cleared field un-logs; nothing half-scored
     if(complete) editing=false;
     /* State and scoring commit now; the panel swaps fields for readouts a beat later, so
        a tap on something below (which is what took focus away) lands where it was aimed. */
@@ -4271,13 +4276,18 @@ function workoutRow(){
     if(stale()) return;
     takeDraft();
     if(!((state.meters||0)>0 && (state.rowSecs||0)>0)) return;
-    window.TRN_ROW_UNDONE=null; state.workout=true; editing=false;
+    window.TRN_ROW_UNDONE=null; state.workout=true; state.rowSub=false; editing=false;
+    saveState(); flush(); paint();
+  });
+  bSub.addEventListener('click',function(){
+    if(stale()||state.workout) return;
+    window.TRN_ROW_UNDONE=null; state.workout=true; state.rowSub=true; editing=false;
     saveState(); flush(); paint();
   });
   bEdit.addEventListener('click',function(){ editing=true; fillRow(); paint(); try{ iM.focus(); }catch(e){} });
   bUndoRow.addEventListener('click',function(){
     if(stale()||!state.workout) return;
-    state.workout=false; window.TRN_ROW_UNDONE=DATE; editing=false;
+    state.workout=false; state.rowSub=false; window.TRN_ROW_UNDONE=DATE; editing=false;
     TRN_FX.undo(); saveState(); flush(); paint();
   });
   function paintSplit(){
@@ -4527,7 +4537,7 @@ function workoutRow(){
   function pop(elm){ if(!MOTION) return; elm.classList.remove('pop'); void elm.offsetWidth; elm.classList.add('pop'); }
   function paint(){
     var d=drillDone(), m=state.meters||0, t=state.rowSecs||0;
-    lamp(L.row,'ROW',d.row,fmtM(m)+'m');
+    lamp(L.row,'ROW',d.row,state.rowSub?'TRAVEL':fmtM(m)+'m');
     lamp(L.pu,'PUSH-UPS',d.pu,String(state.pushups||0));
     lamp(L.pk,'PLANK',d.pk,fmtT(state.plankSecs||0));
     dCount.textContent=d.n+' / 3';
@@ -4557,14 +4567,17 @@ function workoutRow(){
     var showRead=state.workout&&!editing;
     rGroup.style.display=showRead?'none':'';
     rRead.style.display=showRead?'':'none';
-    if(showRead){
+    if(showRead && state.rowSub){
+      rRead.innerHTML='<div><span class="trn-tl">TRAVEL WORKOUT</span><b>Stood in for the row</b></div>';
+    } else if(showRead){
       rRead.innerHTML='<div><span class="trn-tl">METERS</span><b>'+fmtM(m)+'</b></div><div><span class="trn-tl">TIME</span><b>'+fmtT(t)+'</b></div><div><span class="trn-tl">STROKES</span><b>'+(state.strokes>0?state.strokes:'–')+'</b></div>';
     }
     rowP.className='trn-pn'+(state.workout?' logged':'');
-    rStat.textContent=state.workout?'LOGGED'+(rowXp()?' · +'+rowXp():''):(lastRowTxt()||'');
+    rStat.textContent=state.workout?(state.rowSub?'TRAVEL WORKOUT':'LOGGED')+(rowXp()?' · +'+rowXp():''):(lastRowTxt()||'');
     var complete=m>0&&t>0;
     bLog.style.display=(!state.workout&&complete&&rowUndone())?'':'none';
-    bEdit.style.display=showRead?'':'none';
+    bEdit.style.display=(showRead&&!state.rowSub)?'':'none';
+    bSub.style.display=state.workout?'none':'';
     bUndoRow.style.display=state.workout?'':'none';
     rHint.style.display=state.workout?'none':'';
     rHint.textContent=rowUndone()?'Undone. Tap Log row when it is right.':'Logs itself once meters and time are in.';
@@ -5001,6 +5014,7 @@ function saveLedger(){
   /* Since 2026-10-23 rowSlot() is non-null on every non-rest day, so `wk` is now
      absent only on rest days and 0 on a day he did not log. That is the regimen. */
   if(rowSlot()) _row.wk = state.workout ? 1 : 0;
+  if(state.workout && state.rowSub) _row.sub = 1;   // travel workout stood in for the row
   if(strengthSlot()) _row.st = state.str ? 1 : 0;
   if((state.meters||0)>0) _row.m = state.meters;
   /* Row log, 2026-10-22: time (s), strokes, push-ups. Omitted at zero, same
