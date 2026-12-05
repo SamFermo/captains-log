@@ -10571,8 +10571,9 @@ function paintThreadsPill(){
   var n=tOpenAsks().length;
   if(!n && !THREADS_ERR){ pill.classList.add('hide'); return; }
   pill.classList.remove('hide');
+  /* threads rework 2026-12-04: answered in the Ready Room morning walk, not here */
   txt.innerHTML = THREADS_ERR ? 'Threads unavailable ('+esc(THREADS_ERR)+')'
-    : '<b>'+n+'</b> '+(n===1?'thread needs you':'threads need you');
+    : '<b>'+n+'</b> '+(n===1?'thread question':'thread questions')+' for the morning walk';
 }
 function tAnswer(t, text, done){
   if(!text) return;

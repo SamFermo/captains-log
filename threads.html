@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <script>window.FIREBASE_CONFIG={apiKey:"AIzaSyByAhPS7C86jXG-8y9EQGNbMwncmBPl9oc",authDomain:"sf-staff-portal.firebaseapp.com",projectId:"sf-staff-portal",storageBucket:"sf-staff-portal.firebasestorage.app",messagingSenderId:"395019590035",appId:"1:395019590035:web:d7fcccb093b09b9cb67066"};</script>
-<script>window.BRIDGE_ALLOWED=["sam@sanfermoseattle.com","samuel.eliot@gmail.com"];window.THREADS_CAP=10;window.QUIET_DAYS=21;</script>
+<script>window.BRIDGE_ALLOWED=["sam@sanfermoseattle.com","samuel.eliot@gmail.com"];window.THREADS_CAP=Infinity;/* threads rework 2026-12-04: no active cap; answers happen in the Ready Room morning walk */window.QUIET_DAYS=21;</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
@@ -168,7 +168,7 @@ function activeCount(){return Object.keys(T).filter(function(k){return T[k].stat
 function load(){
   status('reading…');
   $('#stamp').textContent=new Date().toLocaleString('en-US',{timeZone:'America/Los_Angeles',weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
-  $('#cap').textContent=window.THREADS_CAP;
+  $('#cap').textContent='no cap';
   Promise.all([db.collection('threads').get(), db.collection('bridge_state').doc('_threads').get()]).then(function(r){
     T={};r[0].forEach(function(doc){T[doc.id]=doc.data();});
     SEEN_AT=(r[1].exists&&r[1].data().seen_at)||null;
@@ -236,7 +236,7 @@ function card(slug,d){
     '<label class="pick" onclick="event.stopPropagation()"><input type="checkbox" data-sel="'+esc(slug)+'"'+(SEL[slug]?' checked':'')+'></label>'+
     '<div class="ttl">'+esc(d.title)+'</div><div class="chips">'+chips+'</div>'+
     '<div class="kv"><b>current</b>'+esc(d.current||'—')+'</div><div class="kv"><b>next</b>'+esc(d.next||'—')+'</div>'+
-    '<div class="meta">'+(d.last_touched?ago(d.last_touched.at)+' · '+esc(d.last_touched.surface):'')+(flags?' · '+flags+' open flag'+(flags>1?'s':''):'')+(d.parked_count?' · '+d.parked_count+' parked':'')+'</div></div>';
+    '<div class="meta">'+(d.last_touched?ago(d.last_touched.at)+' · '+esc(d.last_touched.surface):'')+(flags?' · '+flags+' open flag'+(flags>1?'s':''):'')+(d.parked_count?' · '+d.parked_count+' parked':'')+(d.status==='parked'&&d.hold_until?' · on hold until '+esc(d.hold_until):'')+(d.last_read&&d.last_read.at?' · read '+ago(d.last_read.at):'')+'</div></div>';
 }
 function render(){
   var slugs=Object.keys(T);
@@ -248,17 +248,17 @@ function render(){
     Object.keys(d.flags||{}).forEach(function(key){var f=d.flags[key];if(f.state==='open'&&f.level==='fail')needs.push({slug:k,kind:'flag',key:key,f:f,d:d});});
   });
   $('#cNeeds').textContent=needs.length;$('#cActive').textContent=active.length;$('#cQuiet').textContent=active.filter(function(k){return isQuiet(T[k]);}).length;$('#cParked').textContent=parked.length;
-  $('#needsN').textContent=needs.length?needs.length+' open':'nothing waiting on you';$('#activeN').textContent=active.length+' of '+window.THREADS_CAP;
+  $('#needsN').textContent=needs.length?needs.length+' open':'nothing waiting on you';$('#activeN').textContent=active.length+' active';
   $('#needs').innerHTML=needs.map(function(n){
     if(n.kind==='flag')return '<div class="flagrow"><div class="t"><b>'+esc(n.d.title)+'</b> · <span class="hint">'+esc(n.key)+' · first seen '+ago(n.f.first_seen)+'</span><br>'+esc(n.f.text)+'</div><button class="tb" data-settle="'+esc(n.slug)+'|'+esc(n.key)+'">settled</button></div>';
     var a=n.d.ask;
     return '<div class="ask"><div class="who">'+esc(n.d.title)+' · asked by '+esc(a.by||'?')+' · '+ago(a.since)+'</div><p class="q">'+esc(a.text)+'</p><div class="opts">'+
-      (a.options||[]).map(function(o){return '<button class="tb mag" data-ans="'+esc(n.slug)+'" data-val="'+esc(o)+'">'+esc(o)+'</button>';}).join('')+
-      '<input placeholder="or type a reply and press Enter" data-ansin="'+esc(n.slug)+'"></div></div>';
+      (a.options||[]).map(function(o){return '<span class="tb">'+esc(o)+'</span>';}).join(' ')+
+      '<div class="hint">Answer this in the Ready Room morning walk.</div></div></div>';
   }).join('')||'<div class="hint">—</div>';
   $('#active').innerHTML=active.map(function(k){return card(k,T[k]);}).join('')||'<div class="hint">No active threads. Open one from a session: threads.py open …</div>';
   $('#parked').innerHTML=parked.map(function(k){return card(k,T[k]);}).join('')||'<div class="hint">nothing parked</div>';
-  $('#parkedSum').textContent='Parked threads ('+parked.length+')';
+  $('#parkedSum').textContent='On hold ('+parked.length+')';
   var n=Object.keys(SEL).filter(function(k){return SEL[k];}).length;$('#carry').classList.toggle('on',n>0);$('#carryN').textContent=n+' selected';
 }
 document.addEventListener('click',function(e){
