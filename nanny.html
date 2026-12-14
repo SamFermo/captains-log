@@ -277,7 +277,7 @@ function paint(force){
   hc.appendChild(sg);
   /* When pay happens (Sam, 2026-11-17): the period, the Monday the family sends hours to payroll,
      and payday, worked out from the same pay-period math as the hours. */
-  var sent=N.addDays(N.periodEnd(vp),1), past=N.payday(vp)<t;
+  var sent=N.addDays(N.periodEnd(vp),3), past=N.payday(vp)<t;
   if(vp>=N.ANCHOR) hc.appendChild(el('div','paybox',
     '<div class="row"><span class="k">'+(PREV?'Last pay period':'This pay period')+'</span><span class="v">'+esc(dayLabel(vp))+' – '+esc(dayLabel(N.periodEnd(vp)))+'</span></div>'+
     '<div class="row"><span class="k">Hours sent to payroll</span><span class="v">'+esc(dayLabel(sent))+'</span></div>'+
@@ -293,7 +293,7 @@ function paint(force){
       tb.innerHTML=h+'</tbody>'; hc.appendChild(tb);
       hc.appendChild(el('div','tot','<div><span class="k">Paid hours</span><br><b>'+hrs(tot.minutes)+'</b></div><div class="v"><span class="k">Days</span><br><b>'+ks3.filter(function(k){return !days[k].cancelled;}).length+'</b></div>'));
     }
-    hc.appendChild(el('div','quiet','Pay periods run Monday to Sunday, two weeks at a time. The Monday after a period ends, the family checks your hours and sends them to payroll, so flag anything that looks wrong before then. Pay arrives by direct deposit on the Friday of that week, every other Friday. Paid hours follow the pay section of your agreement, below; pay stubs come from the payroll service.'));
+    hc.appendChild(el('div','quiet','Pay periods run Saturday to Friday, two weeks at a time. The Monday after a period ends, the family checks your hours and sends them to payroll, so flag anything that looks wrong before then. Pay arrives by direct deposit on the Friday of that week, every other Friday. Paid hours follow the pay section of your agreement, below; pay stubs come from the payroll service.'));
     var opts=ks3.slice(); if(!PREV&&opts.indexOf(t)<0&&plan) opts.push(t);
     if(!FORM){ var fb=el('button','lnk','Something\'s wrong with a time?'); fb.type='button'; fb.onclick=function(){ FORM={date:opts[opts.length-1]||t}; DRAFT=''; paint(true); }; hc.appendChild(fb); }
     else hc.appendChild(flagForm(opts.length?opts:[t]));

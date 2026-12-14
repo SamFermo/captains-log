@@ -4,14 +4,15 @@
    both hosts; also require()-able from node for the tests.
 
    The agreement, as it bears on hours:
-     * pay periods are 14 days starting Monday 2026-11-16; payday is the Friday after a period ends
+     * pay periods are 14 days, Saturday to Friday, starting Sat 2026-11-14 to match HomePay
+       (changed 2026-12-14; was Mon-Sun from 2026-11-16); payday is the Friday a week after a period ends
      * each worked day pays at least 4 hours
      * time past the agreed end is paid, rounded UP to the next 15 minutes
      * a day the family cancels is unpaid
    Times are Seattle wall-clock "HH:MM" strings (24h). */
 (function(root){
 "use strict";
-var ANCHOR='2026-11-16', MIN_DAY=240;
+var ANCHOR='2026-11-14', MIN_DAY=240;
 function ymdToUTC(ymd){ var p=ymd.split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
 function utcToYmd(t){ return new Date(t).toISOString().slice(0,10); }
 function addDays(ymd,n){ return utcToYmd(ymdToUTC(ymd)+n*864e5); }
@@ -20,7 +21,7 @@ function periodStart(ymd){
   return addDays(ANCHOR, Math.floor(d/14)*14);
 }
 function periodEnd(start){ return addDays(start,13); }
-function payday(start){ return addDays(start,18); }
+function payday(start){ return addDays(start,20); }
 function periodDays(start){ var out=[]; for(var i=0;i<14;i++) out.push(addDays(start,i)); return out; }
 function toMin(hm){ if(!hm||!/^\d{1,2}:\d{2}$/.test(hm)) return null; var a=hm.split(':'); return (+a[0])*60+(+a[1]); }
 function hmOf(min){ var h=Math.floor(min/60), m=min%60; return (h<10?'0':'')+h+':'+(m<10?'0':'')+m; }
