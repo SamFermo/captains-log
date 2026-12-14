@@ -3542,7 +3542,12 @@ function load(){
        push_packlist.py in Chakotay from the weekend's prep-list .md. APPENDED, and
        the closed-doc offset below moved from 10 to 11. Swallows its own failure:
        PACK stays null, the pill says the read failed on a farm week, nothing scores. */
-    db.collection('bridge_data').doc('packlist').get().catch(function(e){ return {__err:e}; })
+    db.collection('bridge_data').doc('packlist').get().catch(function(e){ return {__err:e}; }),
+    /* bridge_data/peloton — rows read from Sam's Peloton history, added 2026-12-14
+       (Peloton Row arrived 12/13). Written by push_peloton.py on the Mac. APPENDED,
+       and the closed-doc offset below moved from 11 to 12. Swallows its own failure:
+       PELO stays null and the row is typed in by hand exactly as before. */
+    db.collection('bridge_data').doc('peloton').get().catch(function(e){ return {__err:e}; })
   ].concat(_ck.map(function(k){
     return db.collection('bridge_closed').doc(k).get().catch(function(){ return null; });
 
@@ -3701,9 +3706,11 @@ function load(){
       PACK_ERR=null;
       PACK=(_pk && _pk.exists) ? _pk.data() : null;
     }
+    var _pl=r[11];
+    PELO=(_pl && !_pl.__err && _pl.exists) ? _pl.data() : null;
     CLOSED={};
     _ck.forEach(function(k,i){
-      var snap=r[11+i];
+      var snap=r[12+i];
       if(snap && snap.exists) CLOSED[k]=snap.data();
     });
     renderQueue();
@@ -3737,6 +3744,7 @@ function load(){
     // catch below, and a plain ReferenceError in renderRecap was shown to Sam as
     // "could not refresh" — sending him to look at Firestore for a typo in this file.
     function finish(){
+    pelAdopt(); pelFoldPast();
     try{ render(); }
     catch(err){
       RENDER_ERR=err;
@@ -3766,6 +3774,7 @@ function load(){
        the load-bearing ordering is saveLedger → paintReactor → checkPromotion, and
        rank reads a total that only exists after the ledger write. */
     if(DATA){ checkWake(); saveLedger(); paintReactor(); checkPromotion(); checkJackpot(); checkWeekly(); }
+    if(DATA && PEL_NEW){ PEL_NEW=false; saveState(); }   // persist a Peloton row adopted at load (2026-12-14)
     btn.classList.remove('spin');
     }
   }).catch(function(e){
@@ -3959,6 +3968,46 @@ function boothbyCourse(){ return (BOOTHBY && BOOTHBY.course) || null; }
    nothing, where a tick drawn on a guess would cost him a point he never had a
    chance to earn. WORF_ERR carries the reason so the card can say so. */
 var WORF=null, WORF_ERR=null;
+/* PELOTON ROW AUTO-LOG, 2026-12-14 (Sam: "go for it"). bridge_data/peloton.rows[date] holds the
+   rows push_peloton.py read from Sam's own Peloton history (account checked on the page before
+   any read). On load, if today's Peloton meters beat what is on the day, they REPLACE the typed
+   numbers and tick the row; hand entry still works and wins whenever it is higher, so a row
+   done off the Peloton is never erased. Nothing here writes Peloton; it only reads the doc. */
+var PELO=null, PEL_NEW=false;
+function pelDay(d){ var r=PELO&&PELO.rows&&PELO.rows[d]; return (r&&r.length)?r:null; }
+function pelTotals(rows){ var o={m:0,t:0,k:0};
+  rows.forEach(function(x){ o.m+=(+x.m||0); o.t+=(+x.secs||0); o.k+=(+x.sk||0); }); return o; }
+function pelAdopt(){
+  var rows=pelDay(DATE); if(!rows) return;
+  var tt=pelTotals(rows); if(tt.m<=0) return;
+  if((state.meters||0)>=tt.m) return;          // already on the day (typed or synced earlier)
+  state.meters=tt.m; state.rowSecs=tt.t; state.strokes=tt.k;
+  state.workout=true; state.rowSub=false; PEL_NEW=true;
+}
+/* Past days: a row done after the Bridge last loaded that day (an evening row, or one synced
+   at 4am) is folded into that day's ledger row HERE, by Sam's own page, because only the page
+   writes bridge_state/_streak (captain's log rule). Fills m/rs/sk and wk=1 only when Peloton
+   has more meters than the row; never creates a day that was never opened. */
+function pelFoldPast(){
+  var rs=(PELO&&PELO.rows)||{}, hit=false;
+  (ledger.days||[]).forEach(function(d){
+    if(!d||!d.d||d.d>=DATE||!rs[d.d]||!rs[d.d].length) return;
+    var tt=pelTotals(rs[d.d]); if(tt.m<=(+d.m||0)) return;
+    d.m=tt.m; if(tt.t) d.rs=tt.t; if(tt.k) d.sk=tt.k; d.wk=1; d.pel=1; hit=true; });
+  if(hit) PEL_NEW=true;
+}
+function pelBest2k(){ var best=0, rs=(PELO&&PELO.rows)||{};
+  Object.keys(rs).forEach(function(d){ (rs[d]||[]).forEach(function(x){
+    if(x.cls||(+x.m||0)<2000||!x.secs) return; var t=x.secs*2000/x.m; if(!best||t<best) best=t; }); });
+  return best; }
+function pelLine(){
+  var rows=pelDay(DATE); if(!rows||!state.workout||state.rowSub) return '';
+  var b=[]; rows.forEach(function(x){
+    var bits=[]; if(x.cls) bits.push(esc(x.cls)); if(x.split) bits.push(esc(x.split)+'/500m');
+    if(x.w) bits.push(x.w+' W'); if(x.spm) bits.push(x.spm+' spm'); if(x.form) bits.push('form '+x.form+'%');
+    b.push(bits.join(' · ')); });
+  return '<div style="grid-column:1/-1"><span class="trn-tl">FROM PELOTON</span><b style="font-size:12px;font-weight:600">'+b.join('<br>')+'</b></div>';
+}
 /* ── THE ROWING REWORK, 2026-08-25 ──────────────────────────────────────────
    The regimen changed: a 20-minute row EVERY day plus three strength sessions a
    week, so a day can now carry two sessions. The doc shape grew accordingly:
@@ -4570,7 +4619,7 @@ function workoutRow(){
     if(showRead && state.rowSub){
       rRead.innerHTML='<div><span class="trn-tl">TRAVEL WORKOUT</span><b>Stood in for the row</b></div>';
     } else if(showRead){
-      rRead.innerHTML='<div><span class="trn-tl">METERS</span><b>'+fmtM(m)+'</b></div><div><span class="trn-tl">TIME</span><b>'+fmtT(t)+'</b></div><div><span class="trn-tl">STROKES</span><b>'+(state.strokes>0?state.strokes:'–')+'</b></div>';
+      rRead.innerHTML='<div><span class="trn-tl">METERS</span><b>'+fmtM(m)+'</b></div><div><span class="trn-tl">TIME</span><b>'+fmtT(t)+'</b></div><div><span class="trn-tl">STROKES</span><b>'+(state.strokes>0?state.strokes:'–')+'</b></div>'+pelLine();
     }
     rowP.className='trn-pn'+(state.workout?' logged':'');
     rStat.textContent=state.workout?(state.rowSub?'TRAVEL WORKOUT':'LOGGED')+(rowXp()?' · +'+rowXp():''):(lastRowTxt()||'');
@@ -4661,7 +4710,9 @@ function workoutRow(){
     var lw=(function(){ var w=WORF||{}, s=w.last_week; if(!s||s.score==null||!w.week_start||isoKeyOf(w.week_start)!==isoKeyOf(DATE)) return null; return s; })();
     wLine.innerHTML=esc(nx.join(' · '))+'<br>Month '+fmtM(mm)+' of '+fmtM(W.monthMeters)+'m'+(mm>=W.monthMeters?', goal met +'+W.monthMetersBonus:'')+
       (lw?' · Last week <b>'+(+lw.score||0)+'</b>/100'+(lw.line?'<br>'+esc(lw.line):''):'');
-    recs.innerHTML='<div><span class="trn-tl">SPLIT</span><b>'+spTxt(BESTS.sp)+'</b></div>'+
+    /* 2026-12-14: the record is the Peloton 2k (Just Row, 2,000m+), never a NordicTrack split:
+       the two machines measure distance differently and are not compared. */
+    recs.innerHTML='<div><span class="trn-tl">2K</span><b>'+(pelBest2k()?fmtT(Math.round(pelBest2k())):'–')+'</b></div>'+
       '<div><span class="trn-tl">LONGEST</span><b>'+fmtM(BESTS.m||0)+'m</b></div>'+
       '<div><span class="trn-tl">PUSH-UPS</span><b>'+(BESTS.pu||0)+'</b></div>'+
       '<div><span class="trn-tl">PLANK</span><b>'+(plankBest()?fmtT(plankBest()):'–')+'</b></div>';
