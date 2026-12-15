@@ -4565,7 +4565,8 @@ function workoutRow(){
   var dRt=drawer('rt','Morning routine');
   var rtHost=el('div','trn-routine-host'); dRt.body.appendChild(rtHost);
   var dCl=drawer('cl','Optional classes');
-  var sb=strengthBlock(function(){ paint(); }); var rb=rowClassBlock();
+  var sb=strengthBlock(function(){ paint(); }); var rb=rowClassBlock(); var rr=rowRotationBlock();
+  if(rr) dCl.body.appendChild(rr);
   if(sb) dCl.body.appendChild(sb);
   if(rb){ rb.addEventListener('click',function(){ setTimeout(paint,0); }); dCl.body.appendChild(rb); }
   if(!sb&&!rb){
@@ -4976,6 +4977,30 @@ function rowClass(){
   return c;
 }
 function rowClassDone(id){ return !!AWARDS['rx:'+isoKeyOf(DATE)+':'+id]; }
+/* THE 10-MINUTE ROW ROTATION, 2026-12-14 (Peloton Row plan): Worf's Monday pick of short
+   classes for the easy days, any order. A class reads done when a Peloton row this week carries
+   its title (bridge_data/peloton, synced from Sam's history), so nothing needs ticking here. */
+function rowRotation(){
+  var w=WORF||{}, r=w.row_rotation;
+  if(!r || !r.length || !w.week_start || isoKeyOf(w.week_start)!==isoKeyOf(DATE)) return null;
+  return r;
+}
+function rowRotationBlock(){
+  var r=rowRotation(); if(!r) return null;
+  var done={}, rs=(PELO&&PELO.rows)||{}, ws=WORF.week_start;
+  Object.keys(rs).forEach(function(d){ if(d<ws) return; (rs[d]||[]).forEach(function(x){ if(x.cls) done[String(x.cls).toLowerCase()]=d; }); });
+  var n=r.filter(function(c){ return done[String(c.title).toLowerCase()]; }).length;
+  var wrap=el('div','str-menu');
+  wrap.innerHTML='<div class="str-head"><span class="lbl mono">10-MIN ROTATION</span>'+
+    '<span class="str-sub">easy days, any order &middot; <b>'+n+'/'+r.length+'</b> this week</span></div>'+
+    r.map(function(c){ var d=done[String(c.title).toLowerCase()];
+      return '<div class="str-row'+(d?' done':'')+'"><div class="str-txt"><div class="str-t">'+esc(c.title)+'</div>'+
+        '<div class="str-m">'+esc([c.instructor, c.mins?c.mins+' min':'', d?'rowed '+d.slice(5).replace('-','/'):''].filter(Boolean).join(' · '))+'</div></div>'+
+        '<div class="str-act"><a class="str-open" href="'+PELOTON_APP.rowing+'" target="_blank" rel="noopener" data-copy="'+esc(c.title)+'">Open</a></div></div>';
+    }).join('')+
+    '<div class="str-foot">Plus one 2,000m Just Row a week for the benchmark.</div>';
+  return wrap;
+}
 function rowClassBlock(){
   var c=rowClass(); if(!c) return null;
   var wrap=el('div','str-menu');
