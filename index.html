@@ -3975,6 +3975,10 @@ var WORF=null, WORF_ERR=null;
    done off the Peloton is never erased. Nothing here writes Peloton; it only reads the doc. */
 var PELO=null, PEL_NEW=false;
 function pelDay(d){ var r=PELO&&PELO.rows&&PELO.rows[d]; return (r&&r.length)?r:null; }
+/* STRENGTH STANDS IN, 2026-12-16 (Sam: a strength class "can take the place of plank and
+   pushups"). bridge_data/peloton.strength[date] holds classes read from his history. On such a
+   day both drill lamps read done. No push-up or plank number is ever invented for it. */
+function pelStrength(d){ var r=PELO&&PELO.strength&&PELO.strength[d]; return (r&&r.length)?r:null; }
 function pelTotals(rows){ var o={m:0,t:0,k:0};
   rows.forEach(function(x){ o.m+=(+x.m||0); o.t+=(+x.secs||0); o.k+=(+x.sk||0); }); return o; }
 function pelAdopt(){
@@ -4188,7 +4192,8 @@ var TRN_FX=(function(){
 /* The drill, read from live state. One place, so the lamps, the landing row and the
    tile face cannot tell three stories. */
 function drillDone(){
-  var r=!!state.workout, p=(state.pushups||0)>0, k=(state.plankSecs||0)>0;
+  var sc=!!pelStrength(DATE);   // a strength class covers push-ups and plank
+  var r=!!state.workout, p=sc||(state.pushups||0)>0, k=sc||(state.plankSecs||0)>0;
   return {row:r, pu:p, pk:k, n:(r?1:0)+(p?1:0)+(k?1:0)};
 }
 function drillOpenTxt(){
@@ -4588,8 +4593,9 @@ function workoutRow(){
   function paint(){
     var d=drillDone(), m=state.meters||0, t=state.rowSecs||0;
     lamp(L.row,'ROW',d.row,state.rowSub?'TRAVEL':fmtM(m)+'m');
-    lamp(L.pu,'PUSH-UPS',d.pu,String(state.pushups||0));
-    lamp(L.pk,'PLANK',d.pk,fmtT(state.plankSecs||0));
+    var sc=pelStrength(DATE);
+    lamp(L.pu,'PUSH-UPS',d.pu,(sc&&!state.pushups)?'CLASS':String(state.pushups||0));
+    lamp(L.pk,'PLANK',d.pk,(sc&&!state.plankSecs)?'CLASS':fmtT(state.plankSecs||0));
     dCount.textContent=d.n+' / 3';
     drill.className='trn-drill'+(d.n===3?' done':'');
     dTitle.textContent=d.n===3?'DRILL COMPLETE':'TODAY’S DRILL';
@@ -4600,6 +4606,7 @@ function workoutRow(){
     var earned=rowXp()+strengthXp(), streak=trainingStreak(), bits=[];
     bits.push(d.n===3?'All three logged':drillOpenTxt().replace(/^./,function(c){return c.toUpperCase();}));
     if(d.row&&earned) bits.push('+'+earned); else if(!d.row&&rs) bits.push('the row pays +'+W.workout);
+    if(sc) bits.push(sc.map(function(x){ return x.cls; }).join(', '));
     if(streak) bits.push(streak+'-day row streak');
     dNote.textContent=bits.concat(prs).join(' · ');
     /* Feedback on the transition, never on a repaint or a reload. */
