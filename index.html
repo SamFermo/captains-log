@@ -5678,7 +5678,7 @@ function creditCoversRecord(){
   var d=cv.record_date, n=+cv.record_year;
   if(!d || !isFinite(n)) return null;
   if(!isFinite(+pts.covers_record) || +pts.covers_record<=0) return null;
-  /* MANAGER LOG ONLY. Sam's standing rule, restated 2026-08-10: "Revel includes in
+  /* OPENTABLE'S FINAL COUNT ONLY since 2026-12-21; still never Revel. Older note: MANAGER LOG ONLY. Sam's standing rule, restated 2026-08-10: "Revel includes in
      house to go orders and other things in the cover count and can be inaccurate in
      either direction." push_targets.py now refuses to set the record from Revel at all
      and names the manager in record_source, so a source that still smells of Revel
@@ -8551,7 +8551,10 @@ function moneyK(n){
   if(Math.abs(n)>=1000) return '$'+(n/1000).toFixed(1).replace(/\.0$/,'')+'k';
   return '$'+Math.round(n);
 }
-/* COVERS COME FROM THE NIGHTLY MANAGER LOG, NEVER REVEL'S GUEST COUNT. Sam's
+/* CHANGED 2026-12-21 (Sam): `final_covers`, the parties OpenTable shows as seated, comes
+   first, and the record in the targets doc is scored on the same count. The log is the
+   fallback for a night the count didn't land. The note below is the older rule.
+   COVERS COME FROM THE NIGHTLY MANAGER LOG, NEVER REVEL'S GUEST COUNT. Sam's
    standing rule: Revel lumps parties and counts to-go guests. The targets doc
    records that its own record came from the log (`record_source`), so scoring a
    Revel actual against a log record would be comparing two different things and
@@ -8562,6 +8565,7 @@ function moneyK(n){
    in the caption, rather than silently swapping the basis. */
 function logCovers(d){
   if(!d) return null;
+  if(d.final_covers!=null && isFinite(+d.final_covers) && +d.final_covers>0) return {n:+d.final_covers, log:true, fin:true};
   if(d.log_covers!=null && isFinite(+d.log_covers)) return {n:+d.log_covers, log:true};
   if(d.covers_log!=null && isFinite(+d.covers_log)) return {n:+d.covers_log, log:true};
   if(d.covers!=null     && isFinite(+d.covers))     return {n:+d.covers,     log:false};
@@ -8648,14 +8652,19 @@ BUILD.service=function(b,sec){
     var last = days[0]||null;
     var cvT  = T.covers||{};
     var lc   = logCovers(last);
-    var rec  = isFinite(+cvT.record_year)?+cvT.record_year:null;
-    var covMet = !!(lc && rec && lc.n>=rec);
+    var recOk= !last || String(cvT.year||'')===String(last._date).slice(0,4);   // at New Year the targets doc still holds last year's record
+    var rec  = recOk && isFinite(+cvT.record_year)?+cvT.record_year:null;
+    var held = !!(last && lc && lc.fin && cvT.record_date===last._date && lc.n===rec);   // last night IS the published record
+    var covMet = !!(lc && lc.fin && rec && (held || lc.n>rec));   // a tie, or a log or Revel count, never announces a record
     var covCap;
     if(!last)      covCap='No night captured in the last '+REVEL_WINDOW+' days.';
     else if(!lc)   covCap='That night carries no cover count.';
     else if(rec==null) covCap='No record published to compare against.';
+    else if(held)  covCap='A new record for the year.';
     else if(covMet)covCap='A new record. The old one was '+rec+', '+
                           shortDate(cvT.record_date||'')+'.';
+    else if(lc.n===rec) covCap='Level with the '+rec+' set '+shortDate(cvT.record_date||'')+'.';
+    else if(lc.n>rec) covCap='Above the '+rec+' record, but only OpenTable\'s final count can set it.';
     /* NO ARTICLE IN FRONT OF record_source. It used to be the constant string "nightly
        log", so the template carried its own "the" and read correctly. push_targets.py
        now names the MANAGER instead, per Sam's manager-log-only rule, and the two
@@ -8666,7 +8675,8 @@ BUILD.service=function(b,sec){
     else           covCap=(rec-lc.n)+' short of the '+rec+' set '+
                           shortDate(cvT.record_date||'')+', from '+
                           (cvT.record_source||'the nightly log')+'.';
-    if(lc && !lc.log) covCap+=' Counted from Revel, not the manager log, so it may '+
+    if(lc && lc.log && !lc.fin) covCap+=' This is the log\'s number; the final count hasn\'t come in.';
+    if(lc && !lc.log) covCap+=' Counted from Revel, not OpenTable, so it may '+
                               'lump parties and include to-go.';
     scGroup(host,'Last night'+(last?' · '+shortDate(last._date):''),[
       scRow({label:'Covers',
