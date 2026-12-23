@@ -3744,7 +3744,8 @@ function load(){
     // catch below, and a plain ReferenceError in renderRecap was shown to Sam as
     // "could not refresh" — sending him to look at Firestore for a typo in this file.
     function finish(){
-    pelAdopt(); pelFoldPast();
+    pelAdopt(); pelAdoptClass(); pelFoldPast();
+    if(user && kolSettle()){ saveKol(); saveAwards(); }   // a day left unmarked is a fail (2026-12-22)
     try{ render(); }
     catch(err){
       RENDER_ERR=err;
@@ -3988,6 +3989,12 @@ function pelAdopt(){
   state.meters=tt.m; state.rowSecs=tt.t; state.strokes=tt.k;
   state.workout=true; state.rowSub=false; PEL_NEW=true;
 }
+/* A CLASS IN PLACE OF THE ROW, 2026-12-22. Sam can say a strength class stands in for that day's
+   row as well; push_peloton.py then stores it with for_row. It ticks the row the way a travel
+   workout does: the streak and the row's points count, no meters are invented. Never automatic. */
+function pelClassRow(d){ var c=pelStrength(d); return !!(c&&c.some(function(x){ return x.for_row; })); }
+function pelAdoptClass(){ if(state.workout||!pelClassRow(DATE)) return;
+  state.workout=true; state.rowSub=true; PEL_NEW=true; }
 /* Past days: a row done after the Bridge last loaded that day (an evening row, or one synced
    at 4am) is folded into that day's ledger row HERE, by Sam's own page, because only the page
    writes bridge_state/_streak (captain's log rule). Fills m/rs/sk and wk=1 only when Peloton
@@ -3995,6 +4002,7 @@ function pelAdopt(){
 function pelFoldPast(){
   var rs=(PELO&&PELO.rows)||{}, hit=false;
   (ledger.days||[]).forEach(function(d){
+    if(d&&d.d&&d.d<DATE&&d.wk!==1&&pelClassRow(d.d)){ d.wk=1; d.sub=1; hit=true; }
     if(!d||!d.d||d.d>=DATE||!rs[d.d]||!rs[d.d].length) return;
     var tt=pelTotals(rs[d.d]); if(tt.m<=(+d.m||0)) return;
     d.m=tt.m; if(tt.t) d.rs=tt.t; if(tt.k) d.sk=tt.k; d.wk=1; d.pel=1; hit=true; });
@@ -4592,7 +4600,7 @@ function workoutRow(){
   function pop(elm){ if(!MOTION) return; elm.classList.remove('pop'); void elm.offsetWidth; elm.classList.add('pop'); }
   function paint(){
     var d=drillDone(), m=state.meters||0, t=state.rowSecs||0;
-    lamp(L.row,'ROW',d.row,state.rowSub?'TRAVEL':fmtM(m)+'m');
+    lamp(L.row,'ROW',d.row,state.rowSub?(pelClassRow(DATE)?'CLASS':'TRAVEL'):fmtM(m)+'m');
     var sc=pelStrength(DATE);
     lamp(L.pu,'PUSH-UPS',d.pu,(sc&&!state.pushups)?'CLASS':String(state.pushups||0));
     lamp(L.pk,'PLANK',d.pk,(sc&&!state.plankSecs)?'CLASS':fmtT(state.plankSecs||0));
@@ -4625,12 +4633,12 @@ function workoutRow(){
     rGroup.style.display=showRead?'none':'';
     rRead.style.display=showRead?'':'none';
     if(showRead && state.rowSub){
-      rRead.innerHTML='<div><span class="trn-tl">TRAVEL WORKOUT</span><b>Stood in for the row</b></div>';
+      rRead.innerHTML='<div><span class="trn-tl">'+(pelClassRow(DATE)?'STRENGTH CLASS':'TRAVEL WORKOUT')+'</span><b>Stood in for the row</b></div>';
     } else if(showRead){
       rRead.innerHTML='<div><span class="trn-tl">METERS</span><b>'+fmtM(m)+'</b></div><div><span class="trn-tl">TIME</span><b>'+fmtT(t)+'</b></div><div><span class="trn-tl">STROKES</span><b>'+(state.strokes>0?state.strokes:'–')+'</b></div>'+pelLine();
     }
     rowP.className='trn-pn'+(state.workout?' logged':'');
-    rStat.textContent=state.workout?(state.rowSub?'TRAVEL WORKOUT':'LOGGED')+(rowXp()?' · +'+rowXp():''):(lastRowTxt()||'');
+    rStat.textContent=state.workout?(state.rowSub?(pelClassRow(DATE)?'STRENGTH CLASS':'TRAVEL WORKOUT'):'LOGGED')+(rowXp()?' · +'+rowXp():''):(lastRowTxt()||'');
     var complete=m>0&&t>0;
     bLog.style.display=(!state.workout&&complete&&rowUndone())?'':'none';
     bEdit.style.display=(showRead&&!state.rowSub)?'':'none';
@@ -4876,35 +4884,53 @@ function wakeBlock(){
 /* ── KOLINAHR, 2026-11-01 ─────────────────────────────────────────────────────────
    A private streak Sam asked for, self-reported, named so the card does not say what it
    counts. Do not write what it tracks anywhere in this file, the handoff or any doc.
-   KOL = {start, best, prev} on bridge_state/_streak (merge). The streak is whole days since
-   `start` (the first clean day), i.e. completed days through YESTERDAY. Each morning he
-   marks how YESTERDAY went (Sam: "it will get marked if I succeeded the day before"). Held
-   pays a rank-only award that grows with the streak (kl:<today>), plus one-time milestones
-   per streak (klm:<start>:<n>). Broke sets start to today, so today is day one of the next
-   run; undo on the same day restores the old start. A morning he does not mark breaks
-   nothing, it just pays nothing. Lives under Intake on the landing. */
+   THE RULE, 2026-12-22 (Sam: "Any of the days I didn't hold are fails"). Only a day marked Held
+   counts. The card offers yesterday and the day before; once a day leaves the card without a Held
+   it is a fail, the same as tapping Broke. The first cut let an unmarked day ride, so the count
+   ran to 51 across days he never marked.
+   The Held marks, AWARDS['kl:<day judged>'], are the record. kolSettle() derives everything else
+   from them (current start, best, tier points, milestones klm:<run start>:<n>), at load and after
+   every tap, so a stale tab or an old build heals on the next load.
+   KOL = {origin, start, best, broke, rule} on bridge_state/_streak (merge). origin is the first day
+   ever; broke lists explicit Broke taps still on the card. Lives under Intake on the landing. */
 var KOL=null;
 var KOL_TIERS=[[60,5],[30,4],[14,3],[7,2],[1,1]];
 var KOL_MILES={7:3,14:5,30:10,60:15,90:25,180:40,365:75};
 function saveKol(){ if(!user) return;
   db.collection('bridge_state').doc('_streak').set({kol:KOL},{merge:true}).catch(function(){}); }
+/* Days held in the current run. A day still waiting for its mark is not counted. */
 function kolDays(){ if(!KOL||!KOL.start) return 0;
-  var a=new Date(KOL.start+'T12:00:00'), b=new Date(DATE+'T12:00:00');
-  return Math.max(0, Math.round((b-a)/86400000)); }
+  var n=0; while(kolShift(KOL.start,n)<DATE && AWARDS['kl:'+kolShift(KOL.start,n)]) n++; return n; }
 function kolPay(d){ for(var i=0;i<KOL_TIERS.length;i++) if(d>=KOL_TIERS[i][0]) return KOL_TIERS[i][1]; return 0; }
-/* CATCH-UP, 2026-11-01, Sam: "If I skip a morning I should be able to log it the next day,
-   whether it was a kept streak or broken." So marks are keyed by the day JUDGED, not the day
-   tapped: kl:<judged date>. The card offers yesterday and the day before, oldest first, each
-   Held or Broke. Held on day d pays by the streak length AT d (days from start through d).
-   Broke on d sets start to d+1 and re-prices any later Held under the new run. Undo works on
-   either row while it is still on the card. KOL.broke_on/prev carry the one undoable break. */
 function kolShift(k,n){ var d=new Date(k+'T12:00:00'); d.setDate(d.getDate()+n); return dayKey(d); }
-function kolLen(d){ var a=new Date(KOL.start+'T12:00:00'), b=new Date(d+'T12:00:00');
-  return Math.round((b-a)/86400000)+1; }
-function kolMark(d){ var len=kolLen(d), aw={pts:kolPay(len), at:DATE};
-  if(KOL_MILES[len] && !AWARDS['klm:'+KOL.start+':'+len]){ AWARDS['klm:'+KOL.start+':'+len]={pts:KOL_MILES[len], at:DATE}; aw.mile=len; }
-  AWARDS['kl:'+d]=aw; if(len>(KOL.best||0)) KOL.best=len; }
-function kolUnmark(d){ var h=AWARDS['kl:'+d]; if(h&&h.mile) delete AWARDS['klm:'+KOL.start+':'+h.mile]; delete AWARDS['kl:'+d]; }
+/* A fail: tapped Broke, or no Held mark and already off the card. */
+function kolMiss(d){ return !AWARDS['kl:'+d] && (d<kolShift(DATE,-2) || KOL.broke.indexOf(d)>=0); }
+function kolLen(d){ var n=1; while(kolShift(d,-n)>=KOL.origin && !kolMiss(kolShift(d,-n))) n++; return n; }
+/* Returns true when anything had to change, so the caller saves only then. */
+function kolSettle(){
+  if(!KOL||!KOL.start) return false;
+  function snap(){ var o={}; Object.keys(AWARDS).sort().forEach(function(k){
+      if(/^klm?:/.test(k)) o[k]=[AWARDS[k].pts,AWARDS[k].mile||0,AWARDS[k].at]; });
+    return JSON.stringify([KOL.origin,KOL.start,KOL.best,KOL.broke,KOL.rule,o]); }
+  var was=snap();
+  var held=Object.keys(AWARDS).filter(function(k){ return /^kl:/.test(k); }).map(function(k){ return k.slice(3); }).sort();
+  var org=KOL.origin||KOL.start; if(held.length && held[0]<org) org=held[0];
+  var open=kolShift(DATE,-2);
+  KOL={origin:org, start:org, best:0, rule:2, prev:'', broke_on:'',
+       broke:(KOL.broke||(KOL.broke_on?[KOL.broke_on]:[])).filter(function(d){ return d>=open; })};
+  var len=0, run=0, miles={};
+  for(var d=org; d<DATE; d=kolShift(d,1)){
+    if(kolMiss(d)){ KOL.start=kolShift(d,1); len=0; run=0; continue; }
+    len++;
+    var h=AWARDS['kl:'+d]; if(!h){ run=0; continue; }   // still on the card, not marked yet
+    run++; if(run>KOL.best) KOL.best=run;
+    h.pts=kolPay(len); delete h.mile;
+    if(KOL_MILES[len]){ var mk='klm:'+KOL.start+':'+len; miles[mk]=1; h.mile=len;
+      if(!AWARDS[mk]) AWARDS[mk]={pts:KOL_MILES[len], at:DATE}; }
+  }
+  Object.keys(AWARDS).forEach(function(k){ if(/^klm:/.test(k) && !miles[k]) delete AWARDS[k]; });
+  return snap()!==was;
+}
 function kolBlock(){
   var wrap=el('div','str-menu');
   function fmt(d){ var x=new Date(d+'T12:00:00'); return x.toLocaleDateString('en-US',{weekday:'short'}); }
@@ -4918,10 +4944,10 @@ function kolBlock(){
     }
     var d=kolDays();
     html+='<span class="str-sub">day <b>'+d+'</b>'+(KOL.best?' &middot; best '+KOL.best:'')+'</span></div>';
-    var rows=[kolShift(DATE,-2),kolShift(DATE,-1)].filter(function(k){ return k>=KOL.start || KOL.broke_on===k; });
+    var rows=[kolShift(DATE,-2),kolShift(DATE,-1)].filter(function(k){ return k>=KOL.origin; });
     if(!rows.length) html+='<div class="str-foot" style="margin-top:2px">Day one is today. Mark it tomorrow morning.</div>';
     rows.forEach(function(k){
-      var h=AWARDS['kl:'+k], br=KOL.broke_on===k, txt, btn;
+      var h=AWARDS['kl:'+k], br=KOL.broke.indexOf(k)>=0, txt, btn;
       if(h){ txt='Held &middot; +'+(+h.pts||0)+(h.mile?' &middot; day '+h.mile+' milestone +'+KOL_MILES[h.mile]:'');
         btn='<button type="button" class="str-done on" data-act="unheld" data-d="'+k+'">Undo</button>'; }
       else if(br){ txt='Broke &middot; new run started';
@@ -4934,27 +4960,18 @@ function kolBlock(){
     });
     var next=null; Object.keys(KOL_MILES).map(Number).sort(function(a,b){return a-b;}).some(function(n){ if(n>d){ next=n; return true; } return false; });
     if(next) html+='<div class="str-foot">day '+next+' pays +'+KOL_MILES[next]+'</div>';
+    if(rows.length) html+='<div class="str-foot">A day not marked Held before it leaves this card counts as broke.</div>';
     wrap.innerHTML=html;
   }
   wrap.addEventListener('click',function(e){
     var b=e.target.closest('[data-act]'); if(!b) return;
     var act=b.getAttribute('data-act'), k=b.getAttribute('data-d');
-    if(act==='start'){ KOL={start:DATE, best:0, prev:'', broke_on:''}; }
-    else if(act==='held'){ kolMark(k); }
-    else if(act==='unheld'){ kolUnmark(k); }
-    else if(act==='broke'){
-      kolUnmark(k);
-      var later=[kolShift(k,1)].filter(function(x){ return x<DATE && AWARDS['kl:'+x]; });
-      later.forEach(kolUnmark);
-      KOL={start:kolShift(k,1), best:KOL.best||0, prev:KOL.start, broke_on:k};
-      later.forEach(kolMark);
-    }
-    else if(act==='unbroke'){
-      var later2=[kolShift(k,1)].filter(function(x){ return x<DATE && AWARDS['kl:'+x]; });
-      later2.forEach(kolUnmark);
-      KOL={start:KOL.prev, best:KOL.best||0, prev:'', broke_on:''};
-      later2.forEach(kolMark);
-    }
+    if(act==='start'){ KOL={origin:DATE, start:DATE, best:0, broke:[]}; }
+    else if(act==='held'){ AWARDS['kl:'+k]={pts:0, at:DATE}; }
+    else if(act==='unheld'){ delete AWARDS['kl:'+k]; }
+    else if(act==='broke'){ delete AWARDS['kl:'+k]; KOL.broke=KOL.broke.concat(k); }
+    else if(act==='unbroke'){ KOL.broke=KOL.broke.filter(function(x){ return x!==k; }); }
+    kolSettle();   // reprices the run, moves the start, keeps best honest
     saveKol(); saveAwards(); paintReactor(); checkPromotion(); paint();
   });
   paint();
