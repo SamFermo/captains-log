@@ -11,6 +11,7 @@
 var CFG={apiKey:"AIzaSyByAhPS7C86jXG-8y9EQGNbMwncmBPl9oc",authDomain:"sf-staff-portal.firebaseapp.com",projectId:"sf-staff-portal",storageBucket:"sf-staff-portal.firebasestorage.app",messagingSenderId:"395019590035",appId:"1:395019590035:web:d7fcccb093b09b9cb67066"};
 var OK=["sam@sanfermoseattle.com","samuel.eliot@gmail.com"];
 var slug=function(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);};
+var mapDay=function(t){var p=new Date(t||Date.now()).toLocaleString('sv-SE',{timeZone:'America/Los_Angeles'}).split(' '),d=p[0];if(+p[1].slice(0,2)<4){d=new Date(d+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-1);d=d.toISOString().slice(0,10);}return d;};   // the map's day turns at 4am by the Seattle clock, like the page's today()
 var dayKey=function(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'});};
 /* Which xp/{date} field a point belongs to. The three fields and their values are THREADS-SPEC section 10. */
 var field=function(id){return /_ans$/.test(id)?'asks_answered':/_done$/.test(id)?'next_advanced_by_sam':'threads_closed';};
@@ -42,10 +43,11 @@ function open_(u,app){
     replies:function(){if(!mine)return null;var a=mine.replies||{},b=(pub&&pub.replies)||{};return Object.keys(a).map(function(id){return Object.assign({},a[id],b[id]||{},{id:id});});},
     points:function(){if(!mine)return null;var a=mine.points||{};return Object.keys(a).map(function(id){return Object.assign({},a[id],{id:id,inBridge:true});});},
     bridge:function(){return pub&&streak&&xp&&sc?[Object.assign({used:[],back:[]},pub.bridge,{id:'now',total:total(streak,xp,sc),asof:dayKey()})]:null;},
+    background:function(){var a=pub&&pub.background;if(!pub)return null;return Object.keys(a||{}).map(function(id){var d=a[id];try{d=typeof d==='string'?JSON.parse(d):d;}catch(e){d={};}return Object.assign({},d,{id:id});});},
     crew:function(){var a=(pub&&pub.crew)||{};return Object.keys(a).map(function(id){return Object.assign({id:id},a[id]);});}
   };
   /* Every read keeps its own state, so one source coming back never hides that another is stale or failed. */
-  var NEED={universes:['map','mine'],replies:['mine','map'],points:['mine'],bridge:['map','streak','xp','sc'],crew:['map'],day:[]};
+  var NEED={universes:['map','mine'],replies:['mine','map'],points:['mine'],bridge:['map','streak','xp','sc'],crew:['map'],background:['map'],day:[]};
   function fire(c){var l=view[c](),n=NEED[c].map(function(k){return src[k]||{};}),err=n.filter(function(x){return x.err;})[0],old=n.some(function(x){return x.old;});
     (subs[c]||[]).forEach(function(s){if(l||old)s.f({metadata:{fromCache:old},docs:(l||[]).map(function(d){return{id:d.id,data:function(){return d;}};})});if(err&&s.e)s.e(err.err);});}
   function from(k){Object.keys(NEED).forEach(function(c){if(NEED[c].indexOf(k)>=0)fire(c);});}
@@ -72,7 +74,7 @@ function open_(u,app){
   function changed(id,i,have){var out={};if(i){var k=id+'_'+slug(i.id||i.k),had=have[k];if(i.closed&&i.s==='done'){if(!had)out[k]={s:'done',was:i.was||'you',closed:i.closed,cid:i.cid||''};}else if(had){if((had.cid||'')!==(i.cid||''))throw new Error('closed again since');out[k]=FV.delete();}}return out;}
   /* The clear bonus is decided in here, from what is closed and answered at that moment, so two devices closing the last two still earn it. */
   function list(now,uid){var u=(now.universes||{})[uid];return((typeof u==='string'?JSON.parse(u):u)||{}).items||[];}
-  function open(now,uid,items,reps){var l=list(now,uid),n=0,some=false;l.forEach(function(i){var k=slug(i.id||i.k),o=items[uid+'_'+k];if(i.s!=='hold')some=true;if(i.s!=='you'||(o&&o.s==='done'))return;
+  function open(now,uid,items,reps){var l=list(now,uid),n=0,some=false;l.forEach(function(i){var k=slug(i.id||i.k),o=items[uid+'_'+k];if(i.s!=='hold')some=true;if(i.s!=='you'||(o&&o.s==='done')||(i.from&&i.from>mapDay()))return;   /* not before its day, so it isn't open yet */
     if(!Object.keys(reps).some(function(r){var x=Object.assign({},reps[r],((now.replies||{})[r])||{});return x.u===uid&&x.k===k&&x.state!=='done';}))n++;});return some?n:1;}
   function settle(uid,item,pays0,back0,reply,clr){return db.runTransaction(function(tx){return Promise.all([tx.get(MINE),tx.get(MAP)]).then(function(two){
     /* Firestore may run this again from the top, so nothing outside may be changed here. */

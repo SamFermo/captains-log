@@ -3923,11 +3923,11 @@ function retryDay(d,v){ var ref=db.collection('bridge_state').doc(d), sent, was=
     var more=JSON.stringify(sent)!==JSON.stringify(v), cur=dayDoc(), here=(STATE_DAY||DATE)===d;
     if(here) Object.keys(sent).forEach(function(k){ state[DAY_AS[k]||k]=dayJoin(v[k],cur[k],sent[k]); });
     DAY_RAW[d]=Object.assign({},DAY_RAW[d],JSON.parse(JSON.stringify(sent)));
-    if(here||JSON.stringify(DAY_KEEP[d])===JSON.stringify(v)) delete DAY_KEEP[d]; else setTimeout(function(){ writeDay(d); },700);   // the day turned over with a tick still unsaved
+    if(here||JSON.stringify(DAY_KEEP[d])===JSON.stringify(v)) delete DAY_KEEP[d]; else { var q=DAY_KEEP[d]; Object.keys(q).forEach(function(k){ if(k in sent) q[k]=dayJoin(v[k],q[k],sent[k]); }); setTimeout(function(){ DAY_FAIL[d]=1; writeDay(d); },700); }   // the day turned over with a tick still unsaved: keep it, on top of what the other device wrote
 
     if(here){ var left=dayChanged(d); if(Object.keys(left).length){ DAY_KEEP[d]=left; setTimeout(function(){ writeDay(d); },700); } }
     delete DAY_FAIL[d]; if(more&&here) load(); }); }
-function saveSaid(e){ window.SAVE_ERR=e; if(!e) saveTries=0;
+function saveSaid(e){ window.SAVE_ERR=e; if(!e){ saveTries=0; clearTimeout(retryTimer); }
   else { clearTimeout(retryTimer); retryTimer=setTimeout(function(){ Object.keys(DAY_KEEP).forEach(writeDay); },Math.min(60000,4000*Math.pow(2,saveTries++))); }
   if(INTK_PAINT) INTK_PAINT(); if(window.BRIDGE_DAY) BRIDGE_DAY.tell(); }
 /* A day's first save writes every field, as it always has. A retry sends only what changed. */
@@ -10793,7 +10793,7 @@ function paintThreadsPill(){
   pill.classList.remove('hide');
   /* threads rework 2026-12-04: answered in the Ready Room morning walk, not here */
   txt.innerHTML = THREADS_ERR ? 'Threads unavailable ('+esc(THREADS_ERR)+')'
-    : '<b>'+n+'</b> '+(n===1?'thread question':'thread questions')+' for the morning walk';
+    : '<b>'+n+'</b> '+(n===1?'thread question':'thread questions')+' for Ready Room';
 }
 function tAnswer(t, text, done){
   if(!text) return;
