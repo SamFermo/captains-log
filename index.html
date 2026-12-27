@@ -2567,6 +2567,15 @@ body:not([data-hb="bridge"]) #refresh{display:none}
 /* the session dock floats above the tab bar instead of under it */
 #dock{bottom:calc(env(safe-area-inset-bottom) + 68px);padding-bottom:10px;background:none}
 #famHost{min-height:60vh}
+#mapSeg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:10px 0}
+#mapSeg button{border:0;cursor:pointer;min-height:44px;background:var(--panel2);color:var(--lcars6);font:600 15px/1 var(--font-disp);letter-spacing:.08em;text-transform:uppercase}
+#mapSeg button:first-child{border-radius:22px 4px 4px 22px}#mapSeg button:last-child{border-radius:4px 22px 22px 4px}
+#mapSeg button[aria-pressed=true]{background:var(--lcars6);color:#0b0b12}
+#mapView{margin:0 calc(50% - 50vw)}#mapFrame{display:block;width:100%;border:0;height:calc(100dvh - 236px);min-height:360px;background:#0b1322}
+@media(max-width:600px){body.map-on:has(#arrive.off) #hbHead{display:none}body.map-on:has(#arrive.off) #mapSeg{margin-top:calc(env(safe-area-inset-top) + 2px)}}
+body.map-on #dock{display:none}body.map-on .wrap{padding-bottom:0}
+#backBurner summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--dim);font:600 14px/1 var(--font-disp);letter-spacing:.1em;text-transform:uppercase}
+.bb-in{display:flex;flex-direction:column;gap:12px}
 /* An open sheet is a room of its own. The tab bar hides while one is up, because a tab
    tapped under a sheet would switch the page behind it and leave the sheet floating over
    a family tab. The sheet's own back button is the way out, as before. */
@@ -2623,6 +2632,10 @@ body:not([data-hb="bridge"]) #refresh{display:none}
       <div class="hb-foot"></div>
       <div class="hb-bar"><i></i><i></i><i></i></div>
     </header>
+    <!-- MAP | LOG, 2026-12-26. The Bridge tab opens on the Stellar Cartography (map.html, same origin so the
+         sign-in carries). Log is the landing as it was. Nothing below was renamed. -->
+    <div id="mapSeg" role="group" aria-label="Bridge view"><button type="button" data-v="map">Map</button><button type="button" data-v="log">Log</button></div>
+    <div id="mapView" class="hide"><iframe id="mapFrame" title="Stellar Cartography"></iframe></div>
     <div id="bridgeView">
     <header class="hero">
      <div class="slab">
@@ -2669,9 +2682,6 @@ body:not([data-hb="bridge"]) #refresh{display:none}
                bridge_data/packlist carries a weekend whose window covers today, and
                is hidden otherwise. Absence is the gate, same as the Worf tick.
                Window narrowed 2026-09-06, see packToday(). -->
-          <button class="opill hide" id="packPill" aria-label="Farm dinner pack list">
-            <span class="op-ic">▤</span><span class="op-txt" id="packTxt"></span><span class="op-go mono">›</span>
-          </button>
             <!-- 2026-10-06 Threads: the asks waiting on Sam, from threads/ (THREADS-SPEC.md §9). Hidden at zero. -->
             <button class="qpill hide" id="tpill"><span class="qdot"></span><span id="ttxt"></span></button>
           </section>
@@ -2693,6 +2703,17 @@ body:not([data-hb="bridge"]) #refresh{display:none}
               <div class="rc-body" id="rcBody"></div>
             </details>
           </section>
+          <!-- BACK BURNER, 2026-12-26: things barely used in the last 30 days. Same elements, same ids, same
+               scoring, folded. Move an element back up and it is exactly as it was. -->
+          <details id="backBurner">
+            <summary>Back burner</summary>
+            <div class="bb-in">
+              <div class="cardlist" id="cardsBack"></div>
+          <button class="opill hide" id="packPill" aria-label="Farm dinner pack list">
+            <span class="op-ic">▤</span><span class="op-txt" id="packTxt"></span><span class="op-go mono">›</span>
+          </button>
+            </div>
+          </details>
         </div>
       </div>
      </div>
@@ -3307,7 +3328,7 @@ auth.onAuthStateChanged(function(u){
   $('#boot').classList.add('swap');
   user=u;$('#boot').classList.add('off');$('#gate').classList.remove('on');$('#app').classList.remove('hide');
   $('#hbNav').classList.remove('hide');
-  famStart(u);
+  famStart(u); mapShow();
   armArrivalWatchdog();
   /* The bosun's call (family.js, 2026-11-15). Armed only here, on Sam's own landing; the
      household redirect above and the gate never arm it. It plays on the first tap. */
@@ -3436,11 +3457,32 @@ function homeNoteText(){
   if(pay<=0 || room<=0) return '';
   return 'Clear your list for +'+Math.min(pay,room)+' on the Bridge. When Amy adds something new it counts again.';
 }
+/* MAP | LOG. The map loads once, only after Sam is signed in, and stays loaded behind the Log. */
+var BV='map';
+function mapShow(){
+  var on=HB_TAB==='bridge', m=on&&BV==='map', f=$('#mapFrame');
+  $('#mapSeg').classList.toggle('hide',!on); $('#mapView').classList.toggle('hide',!m); $('#bridgeView').classList.toggle('hide',!on||m);
+  document.body.classList.toggle('map-on',m);
+  document.querySelectorAll('#mapSeg button').forEach(function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-v')===BV?'true':'false'); });
+  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html');
+  mapFit();
+}
+/* The map fills whatever is left between its top edge and the tab bar, so the page itself never scrolls behind it. */
+function mapFit(){
+  var f=$('#mapFrame'); if($('#mapView').classList.contains('hide')) return;
+  var top=f.getBoundingClientRect().top+window.scrollY, h=Math.max(360,Math.floor(window.innerHeight-top-$('#hbNav').offsetHeight));
+  if(f.offsetHeight!==h) f.style.height=h+'px';
+}
+window.addEventListener('resize',mapFit);
+/* The header folds away on a phone once the arrival overlay is done, so watch the overlay, not a timer. */
+new MutationObserver(function(){ requestAnimationFrame(mapFit); }).observe($('#arrive'),{attributes:true,attributeFilter:['class']});
+document.querySelectorAll('#mapSeg button').forEach(function(b){ b.addEventListener('click',function(){ BV=b.getAttribute('data-v'); mapShow(); window.scrollTo(0,0); }); });
+window.addEventListener('message',function(e){ if(e.origin===location.origin && e.source===$('#mapFrame').contentWindow && e.data && /^(log|training)$/.test(e.data.map)){ BV='log'; mapShow(); window.scrollTo(0,0); var t=e.data.map==='training'&&$('#cardsLog [data-k=routine]'); if(t) t.click(); } });
 function hbSetTab(t){
   HB_TAB=HB_TITLES[t]?t:'bridge';
   document.body.setAttribute('data-hb',HB_TAB);
   document.querySelectorAll('#hbNav button').forEach(function(b){ b.classList.toggle('on',b.getAttribute('data-t')===HB_TAB); });
-  $('#bridgeView').classList.toggle('hide',HB_TAB!=='bridge');
+  mapShow();
   var fh=$('#famHost'); fh.classList.toggle('hide',HB_TAB==='bridge'); fh.setAttribute('data-tab',HB_TAB);
   $('#ebMark').textContent=HB_TITLES[HB_TAB];
   if(HB_TAB!=='bridge' && !HUB) FAM_PANE ? (FAM_PANE.innerHTML='<div class="miss"><b>The family tabs did not load.</b> family.js is missing from this deploy. The Bridge itself is unaffected.</div>')
@@ -3557,6 +3599,11 @@ function load(){
     // hero and an empty grid.
     if(mine!==loadAttempt && DATA) return;
     var s=r[1].exists?r[1].data():{};
+    /* A copy still holding this device's own unsent write is not what the server has, so it never becomes the baseline. */
+    var mineOut=!!(r[1].metadata&&r[1].metadata.hasPendingWrites)&&!!DAY_RAW[DATE];
+    if(DAY_KEEP[DATE]&&!mineOut) DAY_KEEP[DATE]=dayRebase(DAY_RAW[DATE],DAY_KEEP[DATE],s);   // the other device's ticks stay
+    STATE_DAY=DATE; if(!mineOut) DAY_RAW[DATE]=JSON.parse(JSON.stringify(s)); DAY_NEW[DATE]=!r[1].exists;
+    if(DAY_KEEP[DATE]) s=Object.assign({},s,JSON.parse(JSON.stringify(DAY_KEEP[DATE])));   // not saved yet, so it wins over the read
     state.done=s.done||[];state.marked=s.marked||[];state.ro=s.ro||[];
     state.synced=s.synced||[];state.dismissed=s.dismissed||[];state.water=s.water||0;
     state.cider=!!s.cider;state.vits=!!s.vits;
@@ -3838,11 +3885,11 @@ function renderLoadError(){
 }
 $('#refresh').addEventListener('click',load);
 
-function saveState(){
-  clearTimeout(saveTimer);
-  saveTimer=setTimeout(function(){
-    if(!user)return;
-    db.collection('bridge_state').doc(DATE).set({
+/* 2026-12-27: a refused day save used to vanish. What Sam last meant is kept per date until its own write lands:
+   a refresh puts it back over what it read, the save is retried, and the intake line and the map say so meanwhile. */
+var DAY_KEEP={}, DAY_RAW={}, DAY_NEW={}, STATE_DAY=null, saveTries=0, retryTimer=null;
+/* A true copy: the lists in state are changed in place, and a shared one would hide a change from dayChanged. */
+function dayDoc(){ return JSON.parse(JSON.stringify({
       /* `synced` is deliberately absent, and the write is {merge:true}, so any
          value an old doc already carries is left alone rather than blanked. */
       done:state.done,marked:state.marked,ro:state.ro,dismissed:state.dismissed,
@@ -3853,8 +3900,51 @@ function saveState(){
       row_secs:state.rowSecs||0,strokes:state.strokes||0,pushups:state.pushups||0,
       plank_secs:state.plankSecs||0,
       orders_seen:state.ordersSeen||'',
-      pack:state.pack||[],
-      updated_at:new Date().toISOString(),by:user.email},{merge:true}).catch(function(){});
+      pack:state.pack||[]})); }
+/* Only what changed here since the last read or save is sent, so an old copy never overwrites another device. */
+function dayChanged(d){ var v=dayDoc(),raw=DAY_RAW[d],was=DAY_KEEP[d]||{},out={}; if(!raw) return v;
+  Object.keys(v).forEach(function(k){ var e=Array.isArray(v[k])?[]:typeof v[k]==='boolean'?false:typeof v[k]==='number'?0:'';
+    if(k in was||JSON.stringify(v[k])!==JSON.stringify(raw[k]===undefined?e:raw[k])) out[k]=v[k]; }); return out; }
+/* Two devices, one field: Sam's own additions and removals go onto whatever is stored now, so a late retry never undoes the other device. */
+function dayJoin(base,mine,now){ var j=JSON.stringify;
+  if(Array.isArray(mine)){ base=base||[]; now=now||[]; var has=function(l,x){ return l.some(function(y){ return j(y)===j(x); }); };
+    return now.filter(function(x){ return has(mine,x)||!has(base,x); }).concat(mine.filter(function(x){ return !has(base,x)&&!has(now,x); })); }
+  if(now===undefined||j(now)===j(base)) return mine; if(j(mine)===j(base)) return now;
+  /* Both changed it: turning a number down is a correction and stands; counting up keeps the higher count. */
+  return typeof mine==='number'&&mine>(+base||0)?Math.max(mine,+now||0):mine; }
+function dayRebase(raw,v,now){ var out={}; raw=raw||{}; Object.keys(v).forEach(function(k){ out[k]=dayJoin(raw[k],v[k],now[k]); }); return JSON.parse(JSON.stringify(out)); }
+var DAY_AS={intake_jp:'intakeJp',routine_jp:'routineJp',home_seen:'homeSeen',home_xp:'homeXp',row_sub:'rowSub',row_secs:'rowSecs',plank_secs:'plankSecs',orders_seen:'ordersSeen'}, DAY_FAIL={};
+/* After a refusal the save goes through a transaction that reads the day first. */
+var DAY_BUSY={};   // one retry per day at a time; anything ticked meanwhile is saved against what that retry wrote
+function retryDay(d,v){ var ref=db.collection('bridge_state').doc(d), sent, was=JSON.parse(JSON.stringify(DAY_RAW[d]||{}));   // the baseline these values were made from, kept with them
+  v=JSON.parse(JSON.stringify(v));
+  return db.runTransaction(function(tx){ return tx.get(ref).then(function(s){ sent=dayRebase(was,v,s.exists?s.data():{});
+    tx.set(ref,Object.assign({},sent,{updated_at:new Date().toISOString(),by:user.email}),{merge:true}); }); }).then(function(){
+    var more=JSON.stringify(sent)!==JSON.stringify(v), cur=dayDoc(), here=(STATE_DAY||DATE)===d;
+    if(here) Object.keys(sent).forEach(function(k){ state[DAY_AS[k]||k]=dayJoin(v[k],cur[k],sent[k]); });
+    DAY_RAW[d]=Object.assign({},DAY_RAW[d],JSON.parse(JSON.stringify(sent)));
+    if(here||JSON.stringify(DAY_KEEP[d])===JSON.stringify(v)) delete DAY_KEEP[d]; else setTimeout(function(){ writeDay(d); },700);   // the day turned over with a tick still unsaved
+
+    if(here){ var left=dayChanged(d); if(Object.keys(left).length){ DAY_KEEP[d]=left; setTimeout(function(){ writeDay(d); },700); } }
+    delete DAY_FAIL[d]; if(more&&here) load(); }); }
+function saveSaid(e){ window.SAVE_ERR=e; if(!e) saveTries=0;
+  else { clearTimeout(retryTimer); retryTimer=setTimeout(function(){ Object.keys(DAY_KEEP).forEach(writeDay); },Math.min(60000,4000*Math.pow(2,saveTries++))); }
+  if(INTK_PAINT) INTK_PAINT(); if(window.BRIDGE_DAY) BRIDGE_DAY.tell(); }
+/* A day's first save writes every field, as it always has. A retry sends only what changed. */
+function writeDay(d,whole){ var v=DAY_KEEP[d]; if(!user||!v||DAY_BUSY[d]) return;
+  whole=whole===true&&DAY_NEW[d]; DAY_NEW[d]=false; if(!whole&&!Object.keys(v).length){ delete DAY_KEEP[d]; return; }
+  (DAY_FAIL[d]?(DAY_BUSY[d]=1,retryDay(d,whole?dayDoc():v)).finally(function(){ delete DAY_BUSY[d]; }):db.collection('bridge_state').doc(d).set(Object.assign({},whole?dayDoc():{},v,{updated_at:new Date().toISOString(),by:user.email}),{merge:true})
+    .then(function(){ DAY_RAW[d]=Object.assign({},DAY_RAW[d],v); if(DAY_KEEP[d]===v) delete DAY_KEEP[d]; }))
+    .then(function(){ if(window.SAVE_ERR&&!Object.keys(DAY_KEEP).length) saveSaid(''); })
+    .catch(function(e){ DAY_FAIL[d]=1; if(DAY_KEEP[d]) saveSaid((e&&e.code)||'failed'); }); }
+function saveState(){
+  var day=STATE_DAY||DATE;   // the day these ticks belong to, even if 4am passes before the save
+  DAY_KEEP[day]=dayChanged(day);
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(function(){
+    if(!user)return;
+    if((STATE_DAY||DATE)===day) DAY_KEEP[day]=dayChanged(day);
+    writeDay(day,(STATE_DAY||DATE)===day);
     /* saveLedger, THEN repaint, THEN judge the promotion — the same order the load
        path uses, and for the same reason. saveLedger is what folds today's row into
        ledger.days, and rank() reads that. The synchronous paintReactor at the bottom
@@ -3867,7 +3957,7 @@ function saveState(){
        next to a row that says "Complete · +3". */
     saveLedger(); paintReactor(); checkPromotion();
   },600);
-  dock();
+  dock(); if(window.BRIDGE_DAY) BRIDGE_DAY.tell();
   // Live, while the sheet is still open over the top: the node value and the XP
   // arc move as he ticks, so closing the sheet confirms what he already saw. This
   // pass is still worth making: the arc comes from questSet(), which is current
@@ -7205,6 +7295,7 @@ function buildMosaic(){
      2026-09-03 this builds the LANDING: three card rows, the intake block and the
      Orders pill. No grid, no dial, no measured geometry. */
   var host=$('#cards'); if(!host) return;
+  var hostBack=$('#cardsBack')||host; hostBack.innerHTML='';   // Learning is on the back burner, 2026-12-26
   var hostLog=$('#cardsLog')||host;   // Training sits in the Daily log, 2026-11-08
   host.innerHTML=''; if(hostLog!==host) hostLog.innerHTML='';
   ORDER.forEach(function(k){
@@ -7214,7 +7305,7 @@ function buildMosaic(){
     b.setAttribute('aria-label',c.label);
     b.style.setProperty('--ac',c.ac);
     b.addEventListener('click',function(){ SEL=k; openDetail(c,b); });
-    (k==='routine'?hostLog:host).appendChild(b);
+    (k==='routine'?hostLog:k==='boothby'?hostBack:host).appendChild(b);
   });
   paintTiles();
   var ik=$('#intake'); if(ik){ ik.innerHTML=''; ik.appendChild(intakeRow());
@@ -7223,6 +7314,7 @@ function buildMosaic(){
     var kw=el('div','wkt'); kw.appendChild(kolBlock()); ik.appendChild(kw); }
   paintOrdersPill();
   paintPackPill();
+  if(window.BRIDGE_DAY) BRIDGE_DAY.tell();
   runArrival();          // no-op after the first time
 }
 
@@ -10033,7 +10125,7 @@ function intakeRow(){
     if(c<WATER_TARGET) miss.push((WATER_TARGET-c)+' cup'+(WATER_TARGET-c===1?'':'s'));
     if(!state.cider) miss.push('fire cider');
     if(!state.vits)  miss.push('the shake');
-    var note = miss.length ? esc(miss.join(', '))+' to go' : 'Complete · +'+W.intake;
+    var note = window.SAVE_ERR ? 'Not saved yet. Trying again' : miss.length ? esc(miss.join(', '))+' to go' : 'Complete · +'+W.intake;
     wrap.innerHTML=
       '<div class="intk-head"><span class="wtr-k mono">Intake <button type="button" class="intk-recipe" data-recipe="1" aria-label="Morning shake recipe">recipe</button></span>'+
       '<span class="intk-note'+(miss.length?'':' done')+'">'+note+'</span></div>'+
@@ -10055,29 +10147,46 @@ function intakeRow(){
         e.preventDefault();e.stopPropagation();
         /* The recipe tap reads; it never touches state or scoring (2026-10-18). */
         if(btn.getAttribute('data-recipe')){ showText(SHAKE_RECIPE,'Morning shake'); return; }
-        var was=intakeXp();
         var t=btn.getAttribute('data-t');
-        if(t){ state[t]=!state[t]; }
-        else {
-          var d=+btn.getAttribute('data-d');
-          // Clamped at both ends: no credit for an eleventh cup, no negative water.
-          state.water=Math.max(0,Math.min(WATER_TARGET,(state.water||0)+d));
-        }
-        /* Transition into complete, guarded by the persisted flag, exactly as before. */
-        var fire = !was && intakeXp() && !state.intakeJp;
-        if(fire) state.intakeJp=true;
-        paint(); saveState();
-        if(fire){
-          // saveLedger first or the modal prints the pre-intake total (2026-08-04).
-          saveLedger(); paintReactor(); checkPromotion();
-          showIntakeJackpot();
-        }
+        if(t) intakeSet(t,!state[t]); else intakeSet('water',(state.water||0)+(+btn.getAttribute('data-d')));
       });
     });
   }
-  paint();
+  paint(); INTK_PAINT=paint;
   return wrap;
 }
+var INTK_PAINT=null;
+/* One place sets an intake value (2026-12-27): the thermometers above and the glasses on the map both call it. */
+function intakeSet(f,v){
+  var was=intakeXp();
+  // Clamped at both ends: no credit for a ninth cup, no negative water.
+  if(f==='water') state.water=Math.max(0,Math.min(WATER_TARGET,+v||0));
+  else if(f==='cider'||f==='vits') state[f]=!!v;
+  else return;
+  /* Transition into complete, guarded by the persisted flag, exactly as before. */
+  var fire = !was && intakeXp() && !state.intakeJp;
+  if(fire) state.intakeJp=true;
+  if(INTK_PAINT) INTK_PAINT();
+  saveState();
+  if(fire){
+    // saveLedger first or the modal prints the pre-intake total (2026-08-04).
+    saveLedger(); paintReactor(); checkPromotion();
+    showIntakeJackpot();
+  }
+}
+/* What map.html (same origin, in the frame above) may see and set of today. Scoring and saving stay here. */
+window.BRIDGE_DAY=(function(){
+  var subs=[], busy=false;
+  function ok(){ var t=todayKey(); return !!DATA && DATE===t && window.TRN_STATE_DATE===t; }
+  return {
+    get:function(){ return ok()?{date:DATE,water:state.water||0,cider:!!state.cider,vits:!!state.vits,row:!!state.workout,str:!!state.str,err:window.SAVE_ERR||'',
+      meters:state.meters||0,secs:state.rowSecs||0,push:state.pushups||0,plank:state.plankSecs||0}:null; },
+    /* Past 4am, or before today's state has loaded, nothing is written: the page reloads its day and the tap is refused. */
+    set:function(f,v){ if(!user||!ok()){ if(user&&!busy){ busy=true; setTimeout(function(){busy=false;},8000); load(); } return false; } intakeSet(f,v); return true; },
+    xp:function(){ loadThreadXp(); },
+    on:function(f){ subs.push(f); }, tell:function(){ subs.forEach(function(f){ try{ f(); }catch(e){} }); }
+  };
+})();
 
 BUILD.routine=function(b,sec){
   /* Intake moved to the landing 2026-09-03; this sheet is Training. */
@@ -10661,7 +10770,8 @@ function loadThreadXp(){
   if(THREAD_XP_THROUGH) q=q.startAfter(THREAD_XP_THROUGH);
   q.get().then(function(snap){
     THREAD_XP={}; THREAD_XP_ERR=null;
-    snap.forEach(function(d){ var v=threadXpDay(d.data()); if(v) THREAD_XP[d.id]=v; });
+    snap.forEach(function(d){ if(THREAD_XP_THROUGH && d.id<=THREAD_XP_THROUGH) return;   // banked while this read was out
+      var v=threadXpDay(d.data()); if(v) THREAD_XP[d.id]=v; });
     var cut=new Date(DATE+'T12:00:00'); cut.setDate(cut.getDate()-3);
     var ck=dayKey(cut), moved=false;
     Object.keys(THREAD_XP).sort().forEach(function(d){
