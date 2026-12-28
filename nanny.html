@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- NANNY-BUILD: 2026-12-28-calendar
+<!-- NANNY-BUILD: 2026-12-28-chat
      Ava's page (NANNY-SPEC.md §3b, §13). Its own Firebase project (west-family-nanny) through
      nanny-link.js, so a household employee never signs into the restaurant's project.
      THIS FILE CONTAINS NO DATA. The repo is public: every word about the family, the schedule and
@@ -28,6 +28,7 @@
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
+<script src="nanny-chat.js?v=20261228i"></script>
 <style>
 :root{--bg:#0d1117;--panel:#141b24;--panel2:#1a2330;--line:#243040;--ink:#eef2f6;--soft:#c3ccd6;--mute:#8b97a5;--faint:#64707d;
   --ac:#7fc8a9;--warn:#f0b86e;--bad:#e88a9a;--r:12px;--disp:'Antonio',sans-serif;--sans:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',monospace}
@@ -145,6 +146,9 @@ function src(k,ref,q){
     S[k]={ready:true,err:null,live:!sn.metadata.fromCache,data:q?sn.docs.map(function(d){ var o=d.data(); o.id=d.id; return o; }):(sn.exists?sn.data():null)}; paint(); },
     function(e){ S[k]={ready:true,data:null,err:(e&&e.code)||String(e)}; paint(); }));
 }
+/* The chat with Sam and Amy (NANNY-SPEC.md §21). A tapped chat notification opens #chat. */
+var CHAT=window.NannyChat?NannyChat.create({me:'ava',to:'Sam and Amy',card:'card'}):null, TOCHAT=location.hash==='#chat';
+if(L.onOpen) L.onOpen(function(u){ if(/#chat$/.test(u)&&CHAT) CHAT.jump(false); });
 var DAY='';
 function start(){
   UN.forEach(function(f){ try{f();}catch(e){} }); UN=[]; S={};
@@ -193,7 +197,7 @@ function gate(b,k,what){ var s=S[k];
 /* No repaint under a thumb (Odo, 11-13): not while a field or the day picker has focus, not while
    a finger is down, and not while the note form is open with text in it. One repaint after. */
 var PDOWN=false, TOUCH=false, SCROLLT=null, SCROLLING=false;
-function typing(){ var a=document.activeElement; if(PDOWN||TOUCH||SCROLLING) return true;
+function typing(){ var a=document.activeElement; if(PDOWN||TOUCH||SCROLLING||(CHAT&&CHAT.typing())) return true;
   if(a&&(a.tagName==='SELECT'||((a.tagName==='TEXTAREA'||a.tagName==='INPUT')&&a.value))) return true;
   return !!(FORM&&DRAFT); }
 var HELD=false;
@@ -223,6 +227,7 @@ function paint(force){
   var wkd=weeksMap()[weekOf(t)], plan=wkd&&wkd.days&&wkd.days[t];
 
   pushCard(b);
+  if(CHAT) CHAT.pill(b);
 
   /* Today */
   b.appendChild(el('div','sec','Today<em>'+esc(wdOf(t)+' '+dayLabel(t).replace('Today',''))+'</em>'));
@@ -259,6 +264,10 @@ function paint(force){
   asks.forEach(function(k){ paintFridays(b,k); });
   paintSchedule(b,t);
   ['fr0','fr1'].forEach(function(k){ if(asks.indexOf(k)<0) paintFridays(b,k); });
+
+  if(CHAT){ b.appendChild(el('div','sec','Chat<em>you, Sam and Amy</em>')); CHAT.mount(b);
+    if(TOCHAT&&S.wks&&S.wks.ready){ TOCHAT=false; setTimeout(function(){ CHAT.jump(false); },150); } }
+  else b.appendChild(el('div','miss','<b>The chat didn\'t load.</b> Refresh the page.'));
 
   /* Hours */
   var pid=N.periodStart(t), vp=PREV?N.periodStart(N.addDays(pid,-1)):pid, k2=PREV?'prev':'per';
@@ -361,9 +370,9 @@ function pushCard(b){
   var P=L.push, st=P?P.state():'unsupported';
   if(st==='on'||st==='unsupported'||pushLater()) return;
   var c=el('div','card');
-  if(st==='home-screen') c.innerHTML='<b>Get a notification when the family posts your schedule</b><p class="quiet" style="margin:6px 0 0">On iPhone this works from the home screen: tap the Share button, then <b>Add to Home Screen</b>, then open Nanny from that icon and turn notifications on there.</p>';
+  if(st==='home-screen') c.innerHTML='<b>Get a notification when the family sends a message or posts your schedule</b><p class="quiet" style="margin:6px 0 0">On iPhone this works from the home screen: tap the Share button, then <b>Add to Home Screen</b>, then open Nanny from that icon and turn notifications on there.</p>';
   else if(st==='blocked') c.innerHTML='<b>Notifications are blocked for this page.</b><p class="quiet" style="margin:6px 0 0">Turn them on in your phone\'s Settings, under Notifications, then come back here.</p>';
-  else c.innerHTML='<b>Get a notification when the family posts your schedule, sends your Fridays or answers a note.</b>';
+  else c.innerHTML='<b>Get a notification when the family sends a message, posts your schedule, sends your Fridays or answers a note.</b>';
   var r=el('div','acts');
   if(st==='off'){ var on=el('button','btn pri','Turn on notifications'); on.type='button'; on.disabled=PUSHBUSY;
     on.onclick=function(){ PUSHBUSY=true; paint(true);

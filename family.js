@@ -191,6 +191,7 @@ function subscribe(){
     if(s.nl&&!nlOn()) return;
     listen(k);
   });
+  nnChat();
 }
 /* The nanny sign-in changed (connected, disconnected, another account): every nanny source
    starts again from scratch, or goes quiet when there is no sign-in. */
@@ -200,7 +201,7 @@ function nlSync(){
   Object.keys(SRC).forEach(function(k){ var s=SRC[k]; if(!s.nl) return;
     try{ if(s.un) s.un(); }catch(e){} s.un=null; s.ready=false; s.data=null; s.err=null; s.live=false;
     if(nlOn()) listen(k); });
-  render();
+  nnChat(); render();
 }
 function listen(k){
   var s=SRC[k];
@@ -1380,6 +1381,21 @@ function nnPlanned(ymd){
 function nnTs(v){ try{ var d=v&&v.toDate?v.toDate():(v?new Date(v):null); if(!d||isNaN(d)) return '';
   return dayLabel(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(d))+' '+
     new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit'}).format(d).replace(' ','').toLowerCase(); }catch(e){ return ''; } }
+/* The chat with Ava (Sam, 2026-12-28; NANNY-SPEC.md §21): nanny-chat.js owns the card. It is made as
+   soon as this phone is connected, so the Nanny tab can show unread messages from any tab. */
+var NN_CHAT=null;
+/* The nanny sign-in is separate, so it could be the wrong person's: then no chat, and the card says why. */
+function nnChatWhy(){
+  if(!window.NannyChat) return '<b>The chat didn\'t load.</b> Refresh the page.';
+  if(((window.BRIDGE_ALLOWED||[]).indexOf(NLk().email())>=0)!==(ME==='sam')) return '<b>This phone is connected to the Nanny tab with a different account than yours.</b> Tap Disconnect at the bottom, then connect with your own to use the chat.';
+  return ''; }
+function nnChat(){
+  if(nlOn()&&nnChatWhy()){ if(NN_CHAT){ NN_CHAT.stop(); NN_CHAT=null; } return null; }
+  if(!NN_CHAT&&!STOPPED&&nlOn()&&window.NannyChat) NN_CHAT=NannyChat.create({me:ME,to:ME==='sam'?'Ava and Amy':'Ava and Sam',card:'card nn',badge:nnChatDot});
+  return NN_CHAT; }
+function nnChatDot(n){ document.querySelectorAll('#nav button[data-t="nanny"],#hbNav button[data-t="nanny"]').forEach(function(x){
+  var d=x.querySelector('.dot'); if(!d){ if(!n) return; d=document.createElement('span'); d.className='dot'; x.appendChild(d); }
+  d.textContent=n>9?'9+':n; d.classList.toggle('hide',!n); }); }
 function paintNanny(b){
   var L=NLk();
   if(!L){ b.appendChild(el('div','miss','<b>The Nanny tab did not load fully.</b> Refresh the page.')); return; }
@@ -1395,8 +1411,9 @@ function paintNanny(b){
   }
   if(SRC.nnPubNow.wk&&SRC.nnPubNow.wk!==nnWeekOf(laDate(0))) resub('nnPubNow');
   paintNnPush(b,L);
+  var ch=nnChat(); if(ch) ch.pill(b);
   paintNnFlags(b);
-  nnHoursPart(b,function(){ paintNnSchedule(b); paintNnFridays(b); });
+  nnHoursPart(b,function(){ paintNnSchedule(b); paintNnFridays(b); b.appendChild(el('div','sec','Chat<em>you, '+(ME==='sam'?'Amy':'Sam')+' and Ava</em>')); if(ch) ch.mount(b); else b.appendChild(el('div','miss',nnChatWhy())); });
   paintNnRoutine(b);
   var ft=el('div','quiet nn-who','Ava\'s page: connected as '+esc(L.email())+' · ');
   var dc=el('button','lnk','Disconnect'); dc.type='button';
@@ -1417,9 +1434,9 @@ function paintNnPush(b,L){
   try{ later=Date.now()-(+localStorage.getItem('nnPushNo')||0)<14*864e5; }catch(e){}
   if(st==='on'||st==='unsupported'||later) return;
   var c=el('div','card nn nn-push');
-  c.innerHTML=st==='home-screen'?'<b>Get a notification when Ava answers or sends a note</b><p class="quiet">On iPhone this works from the home-screen icon: open the Bridge from your home screen and turn it on there. If you don\'t have the icon, tap Share, then Add to Home Screen.</p>':
+  c.innerHTML=st==='home-screen'?'<b>Get a notification when Ava answers or sends a message</b><p class="quiet">On iPhone this works from the home-screen icon: open the Bridge from your home screen and turn it on there. If you don\'t have the icon, tap Share, then Add to Home Screen.</p>':
     st==='blocked'?'<b>Notifications are blocked for this page.</b><p class="quiet">Allow them in your phone\'s Settings, under Notifications.</p>':
-    '<b>Get a notification when Ava answers her Fridays or sends a note.</b>';
+    '<b>Get a notification when Ava sends a message, answers the Fridays or sends a note.</b>';
   var r=el('div','nn-fb');
   if(st==='off'){ var on=el('button','btn pri','Turn on notifications'); on.type='button'; on.disabled=NN_PUSHBUSY;
     on.onclick=function(){ NN_PUSHBUSY=true; render(true);
@@ -1943,7 +1960,7 @@ function form(k,fields,x){
 return {
   start:function(){ if(!STOPPED){ subscribe(); fetchSheet(true); setTimeout(qfcHandoff,1500);
     if(NLk()&&!NL_OFF) NL_OFF=NLk().on(nlSync); } },
-  stop:function(){ STOPPED=true; if(NL_OFF){ try{NL_OFF();}catch(e){} NL_OFF=null; }
+  stop:function(){ STOPPED=true; if(NN_CHAT){ NN_CHAT.stop(); NN_CHAT=null; } if(NL_OFF){ try{NL_OFF();}catch(e){} NL_OFF=null; }
     Object.keys(SRC).forEach(function(k){ try{ if(SRC[k].un) SRC[k].un(); }catch(e){} SRC[k].un=null; });
     unsub.forEach(function(f){try{f();}catch(e){}}); unsub=[]; },
   hold:function(anim){ if(!anim && (typing()||PDOWN)){ PENDING=true; return true; } PENDING=false; return false; },
