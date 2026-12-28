@@ -42,8 +42,9 @@
      nothing, and the app script checks for it rather than assuming it, so a missing file
      costs the family tabs and never the Bridge. -->
 <script src="nanny-core.js?v=20261113n"></script>
+<script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
-<script src="family.js?v=20261118p"></script>
+<script src="family.js?v=20261228c"></script>
 
 <style>
 /* Orbitron 600, subset to the sixteen glyphs the clock actually uses
@@ -3365,7 +3366,7 @@ function famMount(){
   if(FAM_ROOT) return true;
   var host=$('#famHost'); if(!host||!host.attachShadow) return false;
   FAM_ROOT=host.attachShadow({mode:'open'});
-  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261118p';
+  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261228c';
   FAM_PANE=document.createElement('div');
   FAM_ROOT.appendChild(ln); FAM_ROOT.appendChild(FAM_PANE);
   return true;

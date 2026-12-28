@@ -60,7 +60,6 @@ function NLk(){ return window.NannyLink||null; }
 function nlOn(){ var L=NLk(); return !!(L&&L.user()); }
 function ndb(){ return NLk().db; }
 function nnWeekOf(ymd){ var N=window.NannyCore; if(!N) return 'none'; var p=ymd.split('-'), dow=new Date(+p[0],+p[1]-1,+p[2]).getDay(); return N.addDays(ymd,-((dow+6)%7)); }
-var NN_WK=null;
 /* Fridays (Sam, 2026-11-18): the month the Fridays card shows (next month unless picked). */
 var NN_FM=null, NN_MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function nnMonthAdd(m,n){ var p=m.split('-'); return new Date(Date.UTC(+p[0],+p[1]-1+n,1)).toISOString().slice(0,7); }
@@ -70,7 +69,6 @@ function nnFriOf(m){ var p=m.split('-'), d=new Date(Date.UTC(+p[0],+p[1]-1,1)), 
   while(d.getUTCMonth()===+p[1]-1){ if(d.getUTCDay()===5) o.push(d.toISOString().slice(0,10)); d.setUTCDate(d.getUTCDate()+1); } return o; }
 /* Ava's answer, only if it is for the version now published (sending again clears it). */
 function nnAgreed(fd){ var a=fd&&fd.answer; return a&&a.v===fd.version&&Array.isArray(a.picked)?a.picked.slice().sort():null; }
-function nnWk(){ if(!NN_WK){ var t=laDate(0), w=wdOf(t); NN_WK=(w==='Sat'||w==='Sun')&&window.NannyCore?window.NannyCore.addDays(nnWeekOf(t),7):nnWeekOf(t); } return NN_WK; }
 var SRC={
   fam:{ref:function(){return db.collection('family').doc('latest');}},
   todo:{ref:function(){return db.collection('home_list').doc('items');}},
@@ -100,19 +98,18 @@ var SRC={
   /* 2026-11-13 (NANNY-SPEC.md §13): the nanny sources live in their OWN project, west-family-nanny,
      reached through nanny-link.js (a second named app, its own one-time Google sign-in). `nl`
      sources subscribe only once that sign-in exists, and do not count toward the hub's live
-     status until then. The schedule week is whatever the Schedule card has picked (NN_WK). */
-  nnDraft:{nl:true,ref:function(){ SRC.nnDraft.wk=nnWk(); return ndb().collection('drafts').doc(SRC.nnDraft.wk); }},
-  nnPub:{nl:true,ref:function(){ SRC.nnPub.wk=nnWk(); return ndb().collection('weeks').doc(SRC.nnPub.wk); }},
+     status until then. */
+  /* Every posted and saved week from the start of last month on, and the Fridays for the same months. */
+  nnWeeks:{nl:true,q:true,ref:function(){ SRC.nnWeeks.from=nnFrom(); return ndb().collection('weeks').where('week_start','>=',SRC.nnWeeks.from); }},
+  nnDrafts:{nl:true,q:true,ref:function(){ return ndb().collection('drafts').where('week_start','>=',nnFrom()); }},
+  nnFriAll:{nl:true,q:true,ref:function(){ return ndb().collection('fridays').where('month','>=',nnFrom().slice(0,7)); }},
   nnPubNow:{nl:true,ref:function(){ var id=nnWeekOf(laDate(0)); SRC.nnPubNow.wk=id; return ndb().collection('weeks').doc(id); }},
   nnRoutine:{nl:true,ref:function(){ return ndb().collection('routine').doc('main'); }},
   /* The signed agreement; its `rate` is the hourly rate (kept out of this public file, Odo 11-13). */
   nnTerms:{nl:true,ref:function(){ return ndb().collection('docs').doc('agreement'); }},
   nnFlags:{nl:true,q:true,ref:function(){ return ndb().collection('flags').where('status','==','open'); }},
-  /* Fridays (Sam, 2026-11-18): the month on the Fridays card, and the month of the Schedule
-     card's Friday, so an agreed Friday fills into that week. */
-  nnFri:{nl:true,ref:function(){ SRC.nnFri.m=nnFm(); return ndb().collection('fridays').doc(SRC.nnFri.m); }},
-  nnFriWk:{nl:true,ref:function(){ SRC.nnFriWk.m=window.NannyCore?window.NannyCore.addDays(nnWk(),4).slice(0,7):'0000-00';
-    return ndb().collection('fridays').doc(SRC.nnFriWk.m); }}
+  /* Fridays (Sam, 2026-11-18): the month on the Fridays card. */
+  nnFri:{nl:true,ref:function(){ SRC.nnFri.m=nnFm(); return ndb().collection('fridays').doc(SRC.nnFri.m); }}
 };
 /* Each source holds three separate facts: whether it has answered at all (ready), what it
    said (data, null when the doc does not exist), and whether it failed (err). "Not loaded",
@@ -1261,12 +1258,13 @@ function nnSkew(x){ try{ if(!x||!x.self||!x.sat||!x.at) return 0;
 function nnCell(x){ return x&&x.hm?h12(x.hm):'—'; }
 function nnHrs(m){ return m==null?'—':(Math.round(m/60*100)/100).toFixed(2); }
 function nnLog(x,f,from,to,why){ x.edits=(x.edits||[]); x.edits.push({f:f,from:from,to:to,why:why,by:EMAIL,at:iso()}); }
-function nnHoursPart(b){
-  if(!NC){ b.appendChild(el('div','miss','<b>The Nanny tab did not load fully.</b> Refresh the page.')); return; }
+/* mid: what sits between Today and Hours. It is drawn even when the hours can't be read. */
+function nnHoursPart(b,mid){
+  if(!NC){ b.appendChild(el('div','miss','<b>The Nanny tab did not load fully.</b> Refresh the page.')); mid(); return; }
   var today=laDate(0), pid=NC.periodStart(today);
   if(SRC.nanny.pid && SRC.nanny.pid!==pid){ resub('nanny'); resub('nannyPrev'); }
   NN_SHOWN=today;
-  if(!gate(b,'nanny','Ava\'s hours')) return;
+  if(!gate(b,'nanny','Ava\'s hours')){ mid(); return; }
   if(!SRC.nanny.live) b.appendChild(el('div','quiet','Showing the saved copy while it reconnects. Taps still save.'));
   var days=(SRC.nanny.data&&SRC.nanny.data.days)||{}, d=days[today]||{}, wd=wdOf(today);
 
@@ -1275,7 +1273,7 @@ function nnHoursPart(b){
   var c=el('div','card nn');
   var pl=nnPlanned(today);
   if(SRC.nnPubNow.err) c.appendChild(el('div','miss','<b>Couldn\'t load this week\'s published schedule</b> ('+esc(SRC.nnPubNow.err)+'). Taps still save; the end time defaults from the schedule when it\'s readable.'));
-  if(pl.on) c.appendChild(el('div','nn-plan','Schedule: School pickup <b>'+esc(h12(pl.pickup||'15:10'))+'</b> · end <b>'+esc(h12(pl.end||'17:30'))+'</b>'+(pl.homework?' · homework':'')+(pl.note?'<br>'+esc(pl.note):'')));
+  if(pl.on) c.appendChild(el('div','nn-plan','Schedule: '+(pl.pickup?'School pickup <b>'+esc(h12(pl.pickup))+'</b>':'No school pickup')+' · end <b>'+esc(h12(pl.end||'17:30'))+'</b>'+(pl.homework?' · homework':'')+(pl.note?'<br>'+esc(pl.note):'')));
   else if(wd!=='Tue'&&wd!=='Fri') c.appendChild(el('div','quiet','Ava\'s usual days are Tuesday and Friday. Taps still work on any day.'));
   var er=el('div','nn-end');
   er.appendChild(el('span','k','Agreed end'));
@@ -1323,6 +1321,7 @@ function nnHoursPart(b){
   c.appendChild(fx);
   if(NN_FORM&&!NN_FORM.add&&NN_FORM.date===today&&(NN_FORM.undo?d.cancelled:!d.cancelled)) c.appendChild(NN_FORM.undo?nnUndoForm(today):nnForm(today,d));
   b.appendChild(c);
+  mid();
 
   /* Hours: this period, or last period after a rollover (payroll runs the Friday after). */
   var showPrev=NN_PREV, src=showPrev?SRC.nannyPrev:SRC.nanny;
@@ -1362,7 +1361,7 @@ function nnHoursPart(b){
    Connect card, Ava's flags, the week schedule (Sam publishes, Sunday evening) and the kids'
    routine (Amy writes it). Everything here reads and writes west-family-nanny through
    nanny-link.js, the project Ava also signs into; her page shows only what is published. */
-var NN_SCH=null, NN_RT=null, NN_FR={}, NN_BUSY=false;
+var NN_RT=null, NN_FR={}, NN_BUSY=false;
 var NN_ENDS=['17:30','18:00','18:30','19:00','19:30'];
 /* Today's (or any day's) published plan: {on, pickup, end, homework, note}. */
 function nnPlanned(ymd){
@@ -1370,19 +1369,9 @@ function nnPlanned(ymd){
   if(!d) return {on:false};
   return {on:true,pickup:d.pickup,end:d.end,homework:!!d.homework,note:d.note||''};
 }
-function nnFriDay(){ return {start:'13:30',pickup:'15:10',end:'17:30',homework:false,note:''}; }
-function nnDefaultDays(wk){
-  var o={}; o[NC.addDays(wk,1)]={start:'13:30',pickup:'15:10',end:'17:30',homework:true,note:''};
-  var fri=NC.addDays(wk,4), ag=SRC.nnFriWk.ready&&!SRC.nnFriWk.err&&SRC.nnFriWk.live?nnAgreed(SRC.nnFriWk.data):null;
-  if(ag&&ag.indexOf(fri)>=0) o[fri]=nnFriDay();
-  return o;
-}
 function nnTs(v){ try{ var d=v&&v.toDate?v.toDate():(v?new Date(v):null); if(!d||isNaN(d)) return '';
   return dayLabel(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(d))+' '+
     new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'numeric',minute:'2-digit'}).format(d).replace(' ','').toLowerCase(); }catch(e){ return ''; } }
-function nnSame(a,b){ return JSON.stringify(nnNorm(a))===JSON.stringify(nnNorm(b)); }
-function nnNorm(d){ var o={}; Object.keys(d||{}).sort().forEach(function(k){ var x=d[k]||{}; o[k]={start:x.start||'13:30',pickup:x.pickup||'',end:x.end||'',homework:!!x.homework,note:x.note||''}; }); return o; }
-
 function paintNanny(b){
   var L=NLk();
   if(!L){ b.appendChild(el('div','miss','<b>The Nanny tab did not load fully.</b> Refresh the page.')); return; }
@@ -1390,7 +1379,7 @@ function paintNanny(b){
   if(!L.user()){
     var c=el('div','card nn');
     c.innerHTML='<div class="nn-conn"><b>Connect Ava\'s page on this phone</b>'+
-      '<p>Ava\'s hours, the week\'s schedule and her notes live in a separate project she can sign into, kept apart from the restaurant. Sign in once with your Google account and this tab stays connected.</p>'+
+      '<p>Ava\'s hours, schedule and notes live in a separate project she can sign into, kept apart from the restaurant. Sign in once with your Google account and this tab stays connected.</p>'+
       (L.error()?'<p class="miss">'+esc(L.error())+'</p>':'')+'</div>';
     var bt=el('button','btn pri','Connect with Google'); bt.type='button';
     bt.onclick=function(){ bt.disabled=true; L.connect(EMAIL).then(function(){ bt.disabled=false; render(); }); };
@@ -1399,9 +1388,7 @@ function paintNanny(b){
   if(SRC.nnPubNow.wk&&SRC.nnPubNow.wk!==nnWeekOf(laDate(0))) resub('nnPubNow');
   paintNnPush(b,L);
   paintNnFlags(b);
-  nnHoursPart(b);
-  paintNnSchedule(b);
-  paintNnFridays(b);
+  nnHoursPart(b,function(){ paintNnSchedule(b); paintNnFridays(b); });
   paintNnRoutine(b);
   var ft=el('div','quiet nn-who','Ava\'s page: connected as '+esc(L.email())+' · ');
   var dc=el('button','lnk','Disconnect'); dc.type='button';
@@ -1456,133 +1443,203 @@ function paintNnFlags(b){
   b.appendChild(el('div','quiet','Fix the time in Hours below (tap the day), then mark the note resolved. Ava sees your reply on her page.'));
 }
 
+/* ── Ava's schedule (NANNY-SPEC.md §20, 2026-12-28; replaces the one-week editor) ──────────────
+   One board, Week or Month, drawn by nanny-cal.js exactly as Ava's page draws it. Solid = Ava sees
+   it; dashed = saved or typed here but not posted. Tap a day to change it. One button posts every
+   change in view, after a list of exactly what will change, with one notification to Ava. "What Ava
+   sees" shows only what is posted. Amy can change and save; only Sam posts (Sam, 2026-11-09). */
+var CAL=window.NannyCal||null;
+var NN_V={mode:null,at:null,ava:false,pick:null,review:null,busy:false}, NN_ED={days:{},notes:{},base:{}};
+function nnFrom(){ return CAL.weekOf(CAL.monthAdd(laDate(0).slice(0,7),-1)+'-01'); }
+function nnMap(k,f){ var o={}; (SRC[k].data||[]).forEach(function(d){ o[d[f]||d.id]=d; }); return o; }
+function nnMode(){ if(!NN_V.mode){ var m=''; try{ m=localStorage.getItem('nnView')||''; }catch(e){} NN_V.mode=m==='week'?'week':'month'; } return NN_V.mode; }
+function nnEdited(wk){ return NN_ED.notes[wk]!=null||Object.keys(NN_ED.days).some(function(d){ return CAL.weekOf(d)===wk; }); }
+function nnEditedWeeks(){ var o={}; Object.keys(NN_ED.days).forEach(function(d){ o[CAL.weekOf(d)]=1; }); Object.keys(NN_ED.notes).forEach(function(w){ o[w]=1; }); return Object.keys(o).sort(); }
+function nnClearEdits(wks){ wks.forEach(function(w){ delete NN_ED.notes[w]; delete NN_ED.base[w]; Object.keys(NN_ED.days).forEach(function(d){ if(CAL.weekOf(d)===w) delete NN_ED.days[d]; }); }); }
+/* The saved copy an edit started from. Taken once, at the first change to that week, so a save made
+   on the other phone afterwards is noticed instead of overwritten. */
+function nnBase(wk){ var d=nnMap('nnDrafts','week_start')[wk]; return d?(d.updated_at||''):null; }
+/* base = the saved copy the form on screen was drawn from: repaints are held while a field has
+   focus, so by the first keystroke the data may already be newer than what is showing (Odo, 12-28). */
+function nnTouch(wk,base){ if(NN_ED.base[wk]===undefined) NN_ED.base[wk]=base!==undefined?base:nnBase(wk); NN_V.review=null; }
+function nnSetDay(d,x,base){ nnTouch(CAL.weekOf(d),base); NN_ED.days[d]=x; }
+function nnPlans(wks){ var pub=nnMap('nnWeeks','week_start'), dr=nnMap('nnDrafts','week_start'), fr=nnMap('nnFriAll','month'), t=laDate(0);
+  return wks.map(function(w){ return CAL.planWeek(w,{pub:pub[w],draft:dr[w],fri:fr[NC.addDays(w,4).slice(0,7)],edits:NN_ED.days,note:NN_ED.notes[w],today:t}); }); }
+function nnViewWeeks(){ return nnMode()==='week'?[NN_V.at]:CAL.weeksIn(NN_V.at); }
+function nnViewName(){ return nnMode()==='week'?CAL.weekTitle(NN_V.at,laDate(0)).replace(/^[TN]/,function(c){ return c.toLowerCase(); }).replace(/^Week/,'the week'):CAL.monthName(NN_V.at); }
+function nnTimes(x){ return h12(x.start)+' – '+h12(x.end)+', '+(x.pickup?'pickup '+h12(x.pickup):'no school pickup')+(x.homework?', homework':'')+(x.note?'. Note: '+x.note:''); }
+function nnChangeHtml(c){
+  if(c.kind==='note') return '<li><b>'+(c.note?'Note':'Note removed')+', '+esc(CAL.weekTitle(c.ymd,laDate(0)).replace(/^./,function(x){ return x.toLowerCase(); }))+'</b>'+(c.note?'<br>'+esc(c.note):'')+'</li>';
+  if(c.kind==='drop') return '<li><b>'+esc(CAL.label(c.ymd))+' is off</b><br>Ava had said yes to it</li>';
+  if(c.kind==='off') return '<li><b>Week of '+esc(CAL.label(c.ymd).slice(4))+'</b><br>No days that week</li>';
+  if(c.kind==='remove') return '<li><b>'+esc(CAL.label(c.ymd))+' comes off</b><br>It was '+esc(nnTimes(c.was))+'</li>';
+  return '<li><b>'+esc(CAL.label(c.ymd))+(c.kind==='change'?' changes':'')+'</b><br>'+esc(nnTimes(c.day))+(c.kind==='change'?'<br><span class="nn-was">Was '+esc(nnTimes(c.was.note===c.day.note?Object.assign({},c.was,{note:''}):c.was))+'</span>':'')+'</li>';
+}
+function nnReadyAll(){ return ['nnWeeks','nnDrafts','nnFriAll'].every(function(k){ return SRC[k].ready&&!SRC[k].err&&SRC[k].live; }); }
+
 function paintNnSchedule(b){
-  /* A phone left open past Monday: a clean editor moves to the current week; one with unsaved
-     edits stays put and says which week it is (Odo, 2nd read). */
-  var now=nnWeekOf(laDate(0));
-  if(NN_WK&&NN_WK<now&&!(NN_SCH&&NN_SCH.dirty)){ NN_WK=null; NN_SCH=null; }
-  var wk=nnWk();
-  if(SRC.nnDraft.wk&&SRC.nnDraft.wk!==wk){ resub('nnDraft'); resub('nnPub'); }
-  if(SRC.nnFriWk.m&&SRC.nnFriWk.m!==NC.addDays(wk,4).slice(0,7)) resub('nnFriWk');
-  b.appendChild(el('div','sec','Schedule<em>'+esc(dayLabel(wk))+' – '+esc(dayLabel(NC.addDays(wk,6)))+'</em>'));
-  var c=el('div','card nn');
-  var sw=el('div','nn-seg nn-per','<button type="button" class="'+(wk===now?'on':'')+'">This week</button><button type="button" class="'+(wk===NC.addDays(now,7)?'on':'')+'">Next week</button>');
-  var sb=sw.querySelectorAll('button');
-  function pick(w){ if(w===NN_WK) return; if(NN_SCH&&NN_SCH.dirty&&!confirm('Drop the unsaved schedule changes?')) return; NN_WK=w; NN_SCH=null; resub('nnDraft'); resub('nnPub'); render(); }
-  sb[0].onclick=function(){ pick(now); }; sb[1].onclick=function(){ pick(NC.addDays(now,7)); };
-  c.appendChild(sw);
-  if(wk<now) c.appendChild(el('div','miss','<b>This is the week of '+esc(dayLabel(wk))+', which has passed.</b> Your unsaved changes are kept; save them or tap "Discard my changes".'));
-  if(!gate(c,'nnDraft','the schedule draft')||!gate(c,'nnPub','the published schedule')){ b.appendChild(c); return; }
-  var dr=SRC.nnDraft.data, pub=SRC.nnPub.data;
-  /* After a save, keep showing what was saved until the server's copy (or a newer one) arrives,
-     so the editor never falls back to the defaults for a moment and gets stuck there. */
-  var waiting=NN_SCH&&NN_SCH.wait&&(!dr||(dr.updated_at||'')<NN_SCH.wait);
-  if(!NN_SCH||NN_SCH.wk!==wk||(!NN_SCH.dirty&&!NN_SCH.saving&&!waiting)){
-    var src=dr||pub;
-    NN_SCH={wk:wk,days:JSON.parse(JSON.stringify(src?src.days||{}:nnDefaultDays(wk))),note:src?src.note||'':'',dirty:!src,fresh:!src,
-      base:dr?(dr.updated_at||''):null};
-    if(!src&&NN_SCH.days[NC.addDays(wk,4)]) NN_SCH.friAuto=true;
+  b.appendChild(el('div','sec','Ava\'s schedule'));
+  /* The tab fades in once; tapping a day must not blink the whole page (family.css). */
+  var c=el('div','card nn'+(NN_V.painted?' nn-still':'')); NN_V.painted=true; b.appendChild(c);
+  if(!CAL||!NC){ c.appendChild(el('div','miss','<b>The schedule did not load fully.</b> Refresh the page.')); return; }
+  if(SRC.nnWeeks.from&&SRC.nnWeeks.from!==nnFrom()){ ['nnWeeks','nnDrafts','nnFriAll'].forEach(resub); }
+  if(!gate(c,'nnWeeks','the posted schedule')||!gate(c,'nnDrafts','the saved schedule')||!gate(c,'nnFriAll','the agreed Fridays')) return;
+  var t=laDate(0), pub=nnMap('nnWeeks','week_start'), seen=CAL.posted(pub,SRC.nnFriAll.data||[],t);
+  if(!NN_V.at) NN_V.at=nnMode()==='week'?CAL.firstWeek(seen,t):t.slice(0,7);
+  /* A phone left open into a new week or month moves on, unless something typed here is unsaved. */
+  if(!nnEditedWeeks().length&&NN_V.day&&NN_V.day!==t){ NN_V.at=nnMode()==='week'?CAL.weekOf(t):t.slice(0,7); NN_V.pick=null; NN_V.review=null; }
+  NN_V.day=t;
+  if(NN_V.pick&&NN_V.pick<t) NN_V.pick=null;
+  var st=el('style'); st.textContent=CAL.CSS; c.appendChild(st);
+  var month=nnMode()==='month', lock=NN_V.busy;
+
+  var sg=el('div','nn-seg nn-per','<button type="button"'+(month?'':' class="on"')+' aria-pressed="'+!month+'">Week</button><button type="button"'+(month?' class="on"':'')+' aria-pressed="'+month+'">Month</button>');
+  function mode(m){ if(m===nnMode()||lock) return; var at=NN_V.at;
+    NN_V.at=m==='month'?(NN_V.pick||NC.addDays(at,3)).slice(0,7):(NN_V.pick?CAL.weekOf(NN_V.pick):(t.slice(0,7)===at?CAL.firstWeek(seen,t):CAL.weekOf(at+'-01')));
+    NN_V.at=CAL.clamp(m,NN_V.at,t); NN_V.mode=m; NN_V.review=null; try{ localStorage.setItem('nnView',m); }catch(e){} render(true); }
+  sg.children[0].onclick=function(){ mode('week'); }; sg.children[1].onclick=function(){ mode('month'); }; c.appendChild(sg);
+
+  var bnd=CAL.bounds(nnMode(),t);
+  var nav=el('div','nc-top','<button type="button" aria-label="Earlier">‹</button><b>'+esc(month?CAL.monthName(NN_V.at,t):CAL.weekTitle(NN_V.at,t))+'</b><button type="button" aria-label="Later">›</button>');
+  function step(n){ if(lock) return; NN_V.at=month?CAL.monthAdd(NN_V.at,n):NC.addDays(NN_V.at,7*n); NN_V.pick=null; NN_V.review=null; render(true); }
+  nav.children[0].disabled=NN_V.at<=bnd[0]; nav.children[2].disabled=NN_V.at>=bnd[1];
+  nav.children[0].onclick=function(){ step(-1); }; nav.children[2].onclick=function(){ step(1); }; c.appendChild(nav);
+
+  var tg=el('button','btn nn-eye',NN_V.ava?'Back to editing':'See what Ava sees'); tg.type='button'; tg.disabled=lock;
+  tg.onclick=function(){ NN_V.ava=!NN_V.ava; NN_V.pick=null; NN_V.review=null; render(true); };
+  if(NN_V.ava){
+    c.insertBefore(el('div','nn-plan','<b>This is Ava\'s page.</b> Only what\'s been posted shows here.'),sg);
+    c.appendChild(el('div','',CAL.avaView({mode:nnMode(),at:NN_V.at,today:t,weeks:pub,fris:SRC.nnFriAll.data||[],name:'Ava'})));
+    c.appendChild(tg); return;
   }
-  var S=NN_SCH, fri=NC.addDays(wk,4), fW=SRC.nnFriWk, fOk=fW.ready&&!fW.err&&fW.live, fAg=fOk?nnAgreed(fW.data):null;
-  nnFriSync(S);
-  var st=pub?('Published '+esc(nnTs(pub.published_at))+' by '+esc(byName(pub.published_by)||'Sam')+(pub.version>1?' (update '+pub.version+')':'')):'Not published to Ava yet';
-  var differs=!pub||!nnSame(S.days,pub.days)||(S.note||'')!==(pub.note||'');
-  c.appendChild(el('div','nn-st'+(pub&&!differs?' ok':''),st+(pub&&differs?' · <b>changes below are not on Ava\'s page yet</b>':'')+(S.fresh?' · starting from the usual Tuesday'+(S.days[fri]&&fAg?' and the agreed Friday':''):'')));
-  if(S.fresh&&!S.friTouched&&!S.days[fri]&&!fOk) c.appendChild(el('div','nn-plan',fW.err?'Couldn\'t load the agreed Fridays ('+esc(fW.err)+'). Tick '+esc(dayLabel(fri))+' yourself if it\'s one of them.':'Checking the agreed Fridays with the server…'));
-  if(fAg&&fAg.indexOf(fri)>=0&&!S.days[fri]){
-    var fn=el('div','nn-plan','<b>'+esc(dayLabel(fri))+' is one of Ava\'s agreed Fridays</b> and isn\'t on this week yet. ');
-    var fa=el('button','lnk','Add Friday'); fa.type='button'; fa.onclick=function(){ S.days[fri]=nnFriDay(); S.friTouched=true; nnDirty(S); render(); };
-    fn.appendChild(fa); c.appendChild(fn);
-  }else if(S.days[fri]&&!(fAg&&fAg.indexOf(fri)>=0)){
-    var mn=nnMonthName(fri.slice(0,7));
-    c.appendChild(el('div','nn-plan',fW.err?'Couldn\'t load the agreed Fridays ('+esc(fW.err)+'), so this can\'t say whether '+esc(dayLabel(fri))+' is one of them.':
-      !fOk?'Checking the agreed Fridays with the server…':
-      !fW.data?'No Fridays are agreed for '+esc(mn)+' yet, so '+esc(dayLabel(fri))+' counts as an extra Friday. Send the '+esc(mn)+' Fridays below.':
-      !fAg?'The '+esc(mn)+' Fridays are waiting on Ava\'s answer, so '+esc(dayLabel(fri))+' isn\'t agreed yet.':
-      esc(dayLabel(fri))+' isn\'t one of the two agreed Fridays this month, so it counts as an extra Friday.'));
-  }
-  for(var i=0;i<5;i++){ (function(ymd){
-    var x=S.days[ymd], r=el('div','nn-day'+(x?' on':''));
-    var hd=el('label','nn-dh','<input type="checkbox"'+(x?' checked':'')+'> <b>'+esc(dayLabel(ymd))+'</b>');
-    hd.querySelector('input').onchange=function(e){ if(ymd===fri){ S.friTouched=true; S.friAuto=false; } if(e.target.checked) S.days[ymd]={start:'13:30',pickup:'15:10',end:'17:30',homework:wdOf(ymd)==='Tue',note:''}; else delete S.days[ymd]; S.dirty=true; render(); };
-    r.appendChild(hd);
-    if(x){
-      var g=el('div','nn-two');
-      g.innerHTML='<label>Starts<input type="time" step="60" value="'+esc(x.start||'13:30')+'" data-k="start"></label>'+
-        '<label>School pickup<input type="time" step="60" value="'+esc(x.pickup||'')+'" data-k="pickup"></label>'+
-        '<label>Ends<select data-k="end">'+NN_ENDS.map(function(t){ return '<option value="'+t+'"'+(x.end===t?' selected':'')+'>'+h12(t)+'</option>'; }).join('')+'</select></label>';
-      g.querySelectorAll('[data-k]').forEach(function(inp){ inp.onchange=inp.oninput=function(){ if(ymd===fri){ S.friTouched=true; S.friAuto=false; } x[inp.getAttribute('data-k')]=(inp.value||'').slice(0,5); nnDirty(S); }; });
-      r.appendChild(g);
-      var hw=el('label','nn-chk','<input type="checkbox"'+(x.homework?' checked':'')+'> Homework');
-      hw.querySelector('input').onchange=function(e){ if(ymd===fri){ S.friTouched=true; S.friAuto=false; } x.homework=e.target.checked; nnDirty(S); };
-      r.appendChild(hw);
-      var nt=el('input'); nt.type='text'; nt.placeholder='Note for Ava (optional), e.g. Taekwondo 4:30'; nt.value=x.note||''; nt.maxLength=200;
-      nt.oninput=function(){ if(ymd===fri){ S.friTouched=true; S.friAuto=false; } x.note=nt.value; nnDirty(S); }; r.appendChild(nt);
+  var bd=el('div'), sum=el('div'), ed=el('div'), act=el('div');
+  [bd,sum,ed,act].forEach(function(x){ c.appendChild(x); });
+
+  function calc(){ var wks=nnViewWeeks(), plans=nnPlans(wks), r=CAL.inViewRange({mode:nnMode(),at:NN_V.at}), days={}, ch=[];
+    /* The posted picture, with every unposted change drawn over it. */
+    Object.keys(seen).forEach(function(d){ days[d]=seen[d]; });
+    plans.forEach(function(p){ CAL.changes(p,t).forEach(function(x){ ch.push(x);
+      if(x.kind==='remove'||x.kind==='drop') days[x.ymd]={day:x.was||null,st:'remove'}; else if(x.day) days[x.ymd]={day:x.day,st:x.kind}; }); });
+    return {plans:plans,days:days,ch:ch,r:r}; }
+  /* Board, status and buttons repaint in place while a field has focus, so typing is never lost. */
+  function soft(){
+    var K=calc();
+    bd.innerHTML=CAL.board({mode:nnMode(),at:NN_V.at,today:t,days:K.days,tap:!lock,pick:NN_V.pick})+
+      '<div class="nc-l"><span><i class="k1"></i>Ava sees it</span><span><i class="k2"></i>Not on Ava\'s page</span><span><i class="k3"></i>Today</span></div>';
+    bd.querySelectorAll('[data-d]').forEach(function(x){ x.onclick=function(){ var d=x.getAttribute('data-d'); NN_V.pick=NN_V.pick===d?null:d; NN_V.review=null; render(true); }; });
+    var dl=K.ch.filter(function(x){ return x.kind==='add'; }).length, past=K.plans.every(function(p){ return NC.addDays(p.wk,6)<t; });
+    var last=K.plans.map(function(p){ return p.pub?p.pub.published_at||'':''; }).sort().pop();
+    sum.innerHTML='<div class="nn-st'+(!K.ch.length&&!past?' ok':'')+'" role="status">'+(past?'This has passed.':!nnReadyAll()?'Checking with the server…':!K.ch.length?'Ava sees all of this.'+(last?' Last posted '+esc(nnTs(last))+'.':''):
+      '<b>'+(dl?dl+' day'+(dl>1?'s aren\'t':' isn\'t')+' on Ava\'s page yet.':'Some changes aren\'t on Ava\'s page yet.')+'</b>')+'</div>';
+    act.innerHTML=''; var row=el('div','nn-fb nn-acts'), dirty=nnEditedWeeks();
+    if(NN_V.review&&K.ch.length){
+      var box=el('div','nn-rev','<b>This goes to Ava\'s page</b><ul>'+K.ch.map(nnChangeHtml).join('')+'</ul>');
+      var fr=nnMap('nnFriAll','month'), un=K.ch.filter(function(x){ if(x.kind!=='add'||wdOf(x.ymd)!=='Fri') return false; var a=CAL.agreed(fr[x.ymd.slice(0,7)]); return !(a&&a.indexOf(x.ymd)>=0); });
+      if(un.length) box.appendChild(el('p','nn-warn','Ava hasn\'t said yes to '+esc(CAL.listOf(un.map(function(x){ return CAL.label(x.ymd); })))+' in the app.'));
+      box.appendChild(el('p','quiet','Ava gets one notification.'));
+      var go=el('button','btn pri',lock?'Posting…':'Post it'), no=el('button','btn','Not yet'); go.type=no.type='button'; go.disabled=no.disabled=lock;
+      go.onclick=function(){ nnPost(); }; no.onclick=function(){ NN_V.review=null; render(true); };
+      row.appendChild(go); row.appendChild(no); act.appendChild(box); act.appendChild(row); return;
     }
-    c.appendChild(r);
-  })(NC.addDays(wk,i)); }
-  var wn=el('textarea'); wn.rows=2; wn.placeholder='Note for the week (optional)'; wn.value=S.note||''; wn.maxLength=500;
-  wn.oninput=function(){ S.note=wn.value; nnDirty(S); }; c.appendChild(wn);
-  var row=el('div','nn-fb');
-  var sv=el('button','btn','Save draft'); sv.type='button';
-  sv.onclick=function(){ nnSaveSchedule(false); };
-  row.appendChild(sv);
-  if(ME==='sam'){ var pb=el('button','btn pri',pub?'Publish update to Ava':'Publish to Ava'); pb.type='button';
-    pb.onclick=function(){ nnSaveSchedule(true); }; row.appendChild(pb); }
-  var dx=el('button','lnk','Discard my changes'); dx.type='button'; dx.onclick=function(){ NN_SCH=null; render(); };
-  dx.style.display=S.dirty?'':'none'; S.dx=dx; row.appendChild(dx);
-  c.appendChild(row);
-  if(S.saving) c.querySelectorAll('input,select,textarea,button').forEach(function(x){ x.disabled=true; });
-  c.appendChild(el('div','quiet',ME==='sam'?'Ava sees the week only once it\'s published. Publish Sunday evening; a change after that goes out as an update.':'Sam publishes the week to Ava. Save a draft and he\'ll see your changes.'));
-  b.appendChild(c);
+    if(K.ch.length&&ME==='sam'){ var pb=el('button','btn pri','Post '+esc(nnViewName())+' to Ava'); pb.type='button'; pb.disabled=lock;
+      pb.onclick=function(){ var bad=nnBad(K.plans); if(bad){ flash(bad); return; } if(!nnReadyAll()){ flash('Still checking with the server. Try again in a moment.'); return; }
+        NN_V.review=nnSig(nnPlans(nnViewWeeks())); NN_V.pick=null; render(true); }; row.appendChild(pb); }
+    if(dirty.length){ var sv=el('button','btn','Save, don\'t post'); sv.type='button'; sv.disabled=lock; sv.onclick=nnSave; row.appendChild(sv);
+      var dx=el('button','lnk','Undo my changes'); dx.type='button'; dx.disabled=lock; dx.onclick=function(){ if(confirm('Drop the changes you haven\'t saved?')){ NN_ED={days:{},notes:{},base:{}}; NN_V.review=null; render(true); } }; row.appendChild(dx); }
+    if(row.childNodes.length) act.appendChild(row);
+    if(K.ch.length&&ME!=='sam') act.appendChild(el('div','quiet','Sam posts the schedule to Ava. Save your changes and they\'ll be here for Sam to post.'));
+    act.appendChild(tg);
+  }
+  soft();
+
+  /* The day being changed. */
+  function dayForm(d){
+    var wk=CAL.weekOf(d), p=nnPlans([wk])[0], x=p.days[d], f=el('div','nn-form nn-ed'), base=nnBase(wk);
+    f.appendChild(el('div','nn-edh','<b>'+esc(CAL.label(d))+'</b>'));
+    if(!x){ var ad=el('button','btn pri','Ava works this day'); ad.type='button'; ad.disabled=lock; ad.onclick=function(){ nnSetDay(d,CAL.usualDay(d),base); render(true); }; f.appendChild(ad); return f; }
+    x=JSON.parse(JSON.stringify(x));
+    function put(k,v){ x[k]=v; nnSetDay(d,JSON.parse(JSON.stringify(x)),base); soft(); }
+    var ends=NN_ENDS.indexOf(x.end)>=0||!x.end?NN_ENDS:[x.end].concat(NN_ENDS);
+    var g=el('div','nn-two','<label>Starts<input type="time" step="60" data-k="start" value="'+esc(x.start)+'"></label><label>Ends<select data-k="end">'+ends.map(function(e){ return '<option value="'+esc(e)+'"'+(x.end===e?' selected':'')+'>'+esc(h12(e))+'</option>'; }).join('')+'</select></label>'+
+      (x.pickup?'<label>School pickup<input type="time" step="60" data-k="pickup" value="'+esc(x.pickup==='--'?'':x.pickup)+'"></label>':''));
+    g.querySelectorAll('[data-k]').forEach(function(i){ i.disabled=lock; i.onchange=i.oninput=function(){ var v=(i.value||'').slice(0,5);
+      /* A cleared time stays cleared, and nnBad asks for it: never quietly keep the old one. */
+      if(i.getAttribute('data-k')==='pickup'&&!v) v='--';
+      if(x[i.getAttribute('data-k')]!==v) put(i.getAttribute('data-k'),v); }; });
+    f.appendChild(g);
+    [['nopick','No school pickup',!x.pickup],['homework','Homework',x.homework]].forEach(function(o){
+      var l=el('label','nn-chk','<input type="checkbox"'+(o[2]?' checked':'')+'> '+o[1]), i=l.querySelector('input'); i.disabled=lock;
+      i.onchange=function(){ if(o[0]==='nopick'){ put('pickup',i.checked?'':'15:10'); i.blur(); render(true); } else put('homework',i.checked); }; f.appendChild(l); });
+    var nt=el('input'); nt.type='text'; nt.maxLength=200; nt.placeholder='Note for Ava (optional)'; nt.setAttribute('aria-label','Note for Ava on '+CAL.label(d)); nt.value=x.note||''; nt.disabled=lock; nt.oninput=function(){ put('note',nt.value); }; f.appendChild(nt);
+    var r=el('div','nn-fb'), dn=el('button','btn','Done'), rm=el('button','lnk','Take this day off'); dn.type=rm.type='button'; dn.disabled=rm.disabled=lock;
+    dn.onclick=function(){ NN_V.pick=null; render(true); }; rm.onclick=function(){ nnSetDay(d,null,base); NN_V.pick=null; render(true); };
+    r.appendChild(dn); r.appendChild(rm); f.appendChild(r); return f;
+  }
+  if(NN_V.pick) ed.appendChild(dayForm(NN_V.pick));
+  else if(!NN_V.review) ed.appendChild(el('div','quiet','Tap a day to add or change it.'));
+  if(!month&&!NN_V.review&&NC.addDays(NN_V.at,6)>=t){
+    var wn=el('textarea'); wn.rows=2; wn.maxLength=500; wn.placeholder='Note for the whole week (optional)'; wn.setAttribute('aria-label','Note for the whole week'); wn.value=nnPlans([NN_V.at])[0].note||''; wn.disabled=lock;
+    var wbase=nnBase(NN_V.at); wn.oninput=function(){ nnTouch(NN_V.at,wbase); NN_ED.notes[NN_V.at]=wn.value; soft(); }; ed.appendChild(wn);
+  }
 }
-/* A never-saved week follows the server-confirmed agreement live (Ava may answer after it was
-   opened) until someone touches that Friday by hand. Run on every paint AND right before a save,
-   since a repaint can be held while someone types (Odo). */
-function nnFriSync(S){
-  var fW=SRC.nnFriWk, fri=NC.addDays(S.wk,4);
-  if(!S.fresh||S.friTouched||!(fW.ready&&!fW.err&&fW.live)) return;
-  var ag=nnAgreed(fW.data), want=!!(ag&&ag.indexOf(fri)>=0);
-  if(want&&!S.days[fri]){ S.days[fri]=nnFriDay(); S.friAuto=true; }
-  else if(!want&&S.days[fri]&&S.friAuto){ delete S.days[fri]; S.friAuto=false; }
-}
-function nnDirty(S){ S.dirty=true; if(S.dx) S.dx.style.display=''; }
-function nnCleanDays(days){
-  var o={}, bad='';
-  Object.keys(days).sort().forEach(function(k){ var x=days[k];
-    if(!/^\d{2}:\d{2}$/.test(x.pickup||'')) bad=bad||('Pickup time missing on '+dayLabel(k)+'.');
-    if(!/^\d{2}:\d{2}$/.test(x.start||'13:30')) bad=bad||('Start time missing on '+dayLabel(k)+'.');
-    if(NN_ENDS.indexOf(x.end)<0) bad=bad||('End time missing on '+dayLabel(k)+'.');
-    o[k]={start:x.start||'13:30',pickup:x.pickup,end:x.end,homework:!!x.homework,note:String(x.note||'').trim().slice(0,200)}; });
-  if(bad) throw nnStop(bad);
-  return o;
-}
-function nnSaveSchedule(publish){
-  var S=NN_SCH; if(!S||S.saving) return;
-  /* A new week's Friday follows the agreement; don't freeze it before the server has answered. */
-  var fW=SRC.nnFriWk;
-  if(S.fresh&&!S.friTouched&&!(fW.ready&&!fW.err&&fW.live)){ flash(fW.err?'Couldn\'t confirm the agreed Fridays. Tick or untick Friday yourself, then save.':'Still checking the agreed Fridays. Try again in a moment.'); return; }
-  nnFriSync(S);
-  var days; try{ days=nnCleanDays(S.days); }catch(e){ flash(e.message); return; }
-  if(publish&&!Object.keys(days).length&&!confirm('No days are on. Publish an empty week to Ava?')) return;
-  var N=ndb(), wk=S.wk, dref=N.collection('drafts').doc(wk), pref=N.collection('weeks').doc(wk), note=String(S.note||'').trim().slice(0,500), at=iso();
-  S.saving=true; var ae=ROOT.activeElement||document.activeElement; if(ae&&ae.blur) ae.blur(); render(true);
-  N.runTransaction(function(tx){
-    return Promise.all([tx.get(dref),tx.get(pref)]).then(function(r){ var ds=r[0], ps=r[1];
-      /* Saved over by someone else since this editor loaded: refuse, keep the edits on screen. */
-      var cur=ds.exists?(ds.data().updated_at||''):null;
-      if(cur!==S.base) throw nnStop('The other phone saved this week while you were editing. Your changes are still here; tap "Discard my changes" to see theirs.');
-      tx.set(dref,{week_start:wk,days:days,note:note,updated_at:at,updated_by:EMAIL});
-      if(publish) tx.set(pref,{week_start:wk,days:days,note:note,published_at:iso(),published_by:EMAIL,version:((ps.exists&&ps.data().version)||0)+1});
+function nnSig(plans){ return JSON.stringify(plans.map(function(p){ return [p.wk,p.days,p.drop||'',(p.note||'').trim(),p.pub?p.pub.version||0:0]; })); }
+function nnBad(plans){ var bad='', t=laDate(0);
+  plans.forEach(function(p){ Object.keys(p.days).forEach(function(d){ var x=p.days[d]; if(bad||d<t) return;
+    if(!/^\d{2}:\d{2}$/.test(x.start)||!/^\d{2}:\d{2}$/.test(x.end)) bad='Fill in the start and end on '+CAL.label(d)+'.';
+    else if(x.pickup==='--') bad='Fill in the school pickup on '+CAL.label(d)+', or tick "No school pickup".';
+    else if(x.end<=x.start) bad='The end has to be after the start on '+CAL.label(d)+'.';
+    else if(x.pickup&&(x.pickup<x.start||x.pickup>x.end)) bad='School pickup on '+CAL.label(d)+' is outside Ava\'s hours.'; }); });
+  return bad; }
+function nnDraftDoc(p,at){ return {week_start:p.wk,days:p.days,note:(p.note||'').trim().slice(0,500),updated_at:at,updated_by:EMAIL}; }
+/* Writes the given weeks in one transaction: all of them land or none do. post = also Ava's copy.
+   Refuses if the other phone saved, or anything was posted, since this screen was drawn. */
+function nnAns(f){ return f?JSON.stringify([f.version,CAL.agreed(f)]):''; }
+/* A page left open past midnight: a change to a day that is now over can't be saved, so say so. */
+function nnExpired(){ var t=laDate(0), old=Object.keys(NN_ED.days).filter(function(d){ return d<t; }).sort(); if(!old.length) return false;
+  old.forEach(function(d){ delete NN_ED.days[d]; }); NN_V.review=null; flash('Your change to '+CAL.listOf(old.map(CAL.label))+' wasn\'t saved because that day is over. Check the rest and try again.'); return true; }
+function nnCommit(plans,post,also){
+  also=also||[];
+  var D=ndb(), at=iso(), dr=nnMap('nnDrafts','week_start'), fr=nnMap('nnFriAll','month'), fm=[]; plans.forEach(function(p){ var m=NC.addDays(p.wk,4).slice(0,7); if(fm.indexOf(m)<0) fm.push(m); });
+  NN_V.busy=true; var ae=ROOT.activeElement||document.activeElement; if(ae&&ae.blur) ae.blur(); render(true);
+  return D.runTransaction(function(tx){
+    return Promise.all(plans.map(function(p){ return Promise.all([tx.get(D.collection('drafts').doc(p.wk)),tx.get(D.collection('weeks').doc(p.wk))]); }).concat(fm.map(function(m){ return tx.get(D.collection('fridays').doc(m)); }),also.map(function(p){ return tx.get(D.collection('weeks').doc(p.wk)); }))).then(function(all){
+      var rs=all.slice(0,plans.length), fs=all.slice(plans.length,plans.length+fm.length);
+      /* Weeks named in the notification but not written must still be as they were read. */
+      all.slice(plans.length+fm.length).forEach(function(r,i){ var p=also[i]; if((r.exists?r.data().version||0:0)!==(p.pub?p.pub.version||0:0)) throw nnStop('The week of '+CAL.label(p.wk).slice(4)+' was just posted from another phone. Look it over and try again.'); });
+      rs.forEach(function(r,i){ var p=plans[i], cur=r[0].exists?(r[0].data().updated_at||''):null, base=NN_ED.base[p.wk]!==undefined?NN_ED.base[p.wk]:(dr[p.wk]?dr[p.wk].updated_at||'':null);
+        if(cur!==base) throw nnStop('The other phone changed the week of '+CAL.label(p.wk).slice(4)+' while you were here. Tap "Undo my changes" to see their version, then make yours again.');
+        if((r[1].exists?r[1].data().version||0:0)!==(p.pub?p.pub.version||0:0)) throw nnStop('The week of '+CAL.label(p.wk).slice(4)+' was just posted from another phone. Look it over and try again.'); });
+      /* Ava may have answered the Fridays since this was drawn; a save now would bury that yes. */
+      fs.forEach(function(r,i){ if(nnAns(r.exists?r.data():null)!==nnAns(fr[fm[i]])) throw nnStop('Ava just answered the Fridays. Look the schedule over and try again.'); });
+      plans.forEach(function(p,i){ tx.set(D.collection('drafts').doc(p.wk),nnDraftDoc(p,at));
+        if(post){ var w={week_start:p.wk,days:p.days,note:(p.note||'').trim().slice(0,500),published_at:at,published_by:EMAIL,version:(p.pub?p.pub.version||0:0)+1};
+          if(post.month) w.post=Object.assign({lead:i===0},post); tx.set(D.collection('weeks').doc(p.wk),w); } });
     });
-  }).then(function(){ S.saving=false; S.dirty=false; S.fresh=false; S.base=at; S.wait=at; S.days=days; S.note=note; flash(publish?'Published. Ava sees it now.':'Draft saved.'); })
-    .catch(function(e){ S.saving=false; flash(e&&e.nnStop?e.message:'Could not save the schedule ('+((e&&e.code)||e)+'). Your changes are still on screen.'); });
+  }).then(function(){ NN_V.busy=false; nnClearEdits(plans.map(function(p){ return p.wk; })); NN_V.review=null; NN_V.pick=null; return true; })
+    .catch(function(e){ NN_V.busy=false; NN_V.review=null; flash(e&&e.nnStop?e.message:'Could not save ('+((e&&e.code)||e)+'). Your changes are still on screen.'); return false; });
+}
+function nnSave(){ if(NN_V.busy||nnExpired()) return; var ps=nnPlans(nnEditedWeeks()), bad=nnBad(ps); if(bad){ flash(bad); return; }
+  if(!nnReadyAll()){ flash('Still checking with the server. Try again in a moment.'); return; }
+  nnCommit(ps,null).then(function(ok){ if(ok) flash('Saved. Ava doesn\'t see it until it\'s posted.'); }); }
+function nnPost(){
+  if(NN_V.busy||!NN_V.review||ME!=='sam'||nnExpired()) return;
+  var t=laDate(0), all=nnPlans(nnViewWeeks());
+  /* What goes out is exactly the list just read: anything that moved since asks again. */
+  if(!nnReadyAll()||nnSig(all)!==NN_V.review){ NN_V.review=null; flash('Something changed while you were reading. Check the list again before posting.'); return; }
+  var bad=nnBad(all); if(bad){ flash(bad); return; }
+  var ps=all.filter(function(p){ return CAL.changes(p,t).length; }); if(!ps.length) return;
+  var days=[], changed=[]; ps.forEach(function(p){ CAL.changes(p,t).forEach(function(x){ if(x.kind!=='note'&&x.kind!=='off') changed.push(x.ymd); }); });
+  /* The notification names the whole month, also when part of it was posted earlier. */
+  all.forEach(function(p){ Object.keys(p.days).sort().forEach(function(d){ if(d>=t&&(d.slice(0,7)===NN_V.at||changed.indexOf(d)>=0)) days.push(d); }); });
+  var post=nnMode()==='month'?{id:'p'+Date.now(),month:NN_V.at,days:days,changed:changed,update:ps.some(function(p){ return !!p.pub; })}:{};
+  var name=nnViewName();
+  nnCommit(ps,post,all.filter(function(p){ return ps.indexOf(p)<0; })).then(function(ok){ if(ok) flash('Posted. Ava sees '+name+' now.'); });
 }
 
 /* Fridays (Sam, 2026-11-18; NANNY-SPEC.md §16). Sam or Amy put the month's Fridays in the order
    they need them most and send the list. Ava sees the top two first and can take them, or say
    they don't work and pick any two from the ranked list. Sending again asks her again. */
-var NN_FRI=null;
+var NN_FRI=null, NN_FROPEN=null;
 function paintNnFridays(b){
   var today=laDate(0), cur=today.slice(0,7), nx=nnMonthAdd(cur,1);
   /* An edit in progress pins its month, so a month rollover never swaps the list under it (Odo). */
@@ -1590,7 +1647,11 @@ function paintNnFridays(b){
   else if(NN_FM&&NN_FM<cur){ NN_FM=null; NN_FRI=null; }
   var m=nnFm();
   if(SRC.nnFri.m&&SRC.nnFri.m!==m) resub('nnFri');
-  b.appendChild(el('div','sec','Fridays<em>'+esc(nnMonthName(m))+' · two a month</em>'));
+  /* Folded unless it needs someone: this only asks Ava. A Friday can also go straight on the board. */
+  var fst=SRC.nnFri.ready&&!SRC.nnFri.err?SRC.nnFri.data:null, asked=fst&&!nnAgreed(fst);
+  var fo=el('details','fold'), sm=el('summary','','<span>Ask Ava which Fridays work'+(asked?' · waiting on Ava':'')+'</span>'); fo.appendChild(sm);
+  fo.open=NN_FROPEN!=null?NN_FROPEN:!!(asked||(NN_FRI&&NN_FRI.dirty)); sm.addEventListener('click',function(){ NN_FROPEN=!fo.open; });
+  b.appendChild(fo); b=el('div','foldb'); fo.appendChild(b);
   var c=el('div','card nn');
   var sw=el('div','nn-seg nn-per','<button type="button" class="'+(m===cur?'on':'')+'">This month</button><button type="button" class="'+(m===nx?'on':'')+'">Next month</button>');
   var sb=sw.querySelectorAll('button');
@@ -1642,7 +1703,7 @@ function paintNnFridays(b){
   c.appendChild(row);
   if(F.saving) c.querySelectorAll('button').forEach(function(x){ x.disabled=true; });
   c.appendChild(el('div','quiet',F.order.length<2?'Leave at least two Fridays on the list.':
-    'Put them in the order you need them most. Ava sees your top two first; if those don\'t work, she sees the rest in this order and picks two. Agreed Fridays fill into that week\'s schedule. Sending again clears her answer and asks her again.'));
+    'Put them in the order you need them most. Ava sees your top two first; if those don\'t work, she sees the rest in this order and picks two. The Fridays Ava agrees to join the schedule above, ready to post. Sending again clears her answer and asks her again.'));
   b.appendChild(c);
 }
 function nnSendFridays(){

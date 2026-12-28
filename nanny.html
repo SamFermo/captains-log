@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- NANNY-BUILD: 2026-11-18-push
+<!-- NANNY-BUILD: 2026-12-28-calendar
      Ava's page (NANNY-SPEC.md §3b, §13). Its own Firebase project (west-family-nanny) through
      nanny-link.js, so a household employee never signs into the restaurant's project.
      THIS FILE CONTAINS NO DATA. The repo is public: every word about the family, the schedule and
@@ -26,6 +26,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js"></script>
 <script src="nanny-core.js?v=20261113n"></script>
+<script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
 <style>
 :root{--bg:#0d1117;--panel:#141b24;--panel2:#1a2330;--line:#243040;--ink:#eef2f6;--soft:#c3ccd6;--mute:#8b97a5;--faint:#64707d;
@@ -39,6 +40,8 @@ h1{font:700 30px/1 var(--disp);letter-spacing:.06em;text-transform:uppercase;mar
 .sec em{font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:none;color:var(--mute);font-style:normal;margin-left:auto}
 .card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
 .quiet{color:var(--mute);font-size:13px;line-height:1.5}
+.sch-end{margin-top:12px}
+.sch-next{display:block;width:100%;margin-top:12px}
 .miss{border:1px dashed var(--line);border-left:3px solid var(--bad);border-radius:var(--r);padding:12px 14px;font-size:13.5px;color:var(--soft);margin-bottom:10px}
 .big{font:700 22px/1.2 var(--disp);letter-spacing:.04em}
 .row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
@@ -113,11 +116,12 @@ footer{margin-top:30px;color:var(--faint);font:500 12px/1.5 var(--mono)}
 <script>
 (function(){
 "use strict";
-var L=window.NannyLink, N=window.NannyCore;
+var L=window.NannyLink, N=window.NannyCore, C=window.NannyCal;
 function $(s){ return document.querySelector(s); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function el(t,c,h){ var e=document.createElement(t); if(c) e.className=c; if(h!=null) e.innerHTML=h; return e; }
-if(!L||!N){ document.body.innerHTML='<main><div class="miss"><b>The page did not load fully.</b> Check your connection and refresh.</div></main>'; return; }
+if(!L||!N||!C){ document.body.innerHTML='<main><div class="miss"><b>The page did not load fully.</b> Check your connection and refresh.</div></main>'; return; }
+document.head.appendChild(el('style','',C.CSS));
 function laDate(off){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date(Date.now()+(off||0)*864e5)); }
 var WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function wdOf(y){ var p=y.split('-'); return WD[new Date(+p[0],+p[1]-1,+p[2]).getDay()]; }
@@ -135,17 +139,20 @@ var S={}, UN=[], PREV=false, FORM=null, DRAFT='', SAVING=false, FLASH='', FT=nul
 function flash(m){ FLASH=m; var f=document.getElementById('flash'); if(f){ f.textContent=m; f.classList.toggle('hide',!m); } paint(); clearTimeout(FT); FT=setTimeout(function(){ FLASH=''; if(f) f.classList.add('hide'); paint(); },6000); }
 function src(k,ref,q){
   S[k]={ready:false,data:null,err:null};
-  UN.push(ref.onSnapshot(function(sn){ S[k]={ready:true,err:null,data:q?sn.docs.map(function(d){ var o=d.data(); o.id=d.id; return o; }):(sn.exists?sn.data():null)}; paint(); },
+  UN.push(ref.onSnapshot({includeMetadataChanges:k==='wks'},function(sn){
+    /* Nothing from the server yet is not the same as nothing posted. */
+    if(k==='wks'&&sn.metadata.fromCache&&!sn.docs.length&&!(S[k]&&S[k].data)){ S[k]={ready:false,data:null,err:null,wait:true}; paint(); return; }
+    S[k]={ready:true,err:null,live:!sn.metadata.fromCache,data:q?sn.docs.map(function(d){ var o=d.data(); o.id=d.id; return o; }):(sn.exists?sn.data():null)}; paint(); },
     function(e){ S[k]={ready:true,data:null,err:(e&&e.code)||String(e)}; paint(); }));
 }
 var DAY='';
 function start(){
   UN.forEach(function(f){ try{f();}catch(e){} }); UN=[]; S={};
-  var db=L.db, t=laDate(0), pid=N.periodStart(t), wk=weekOf(t); DAY=t;
+  var db=L.db, t=laDate(0), pid=N.periodStart(t); DAY=t; AT='';
   src('per',db.collection('periods').doc(pid));
   src('prev',db.collection('periods').doc(N.periodStart(N.addDays(pid,-1))));
-  src('wk',db.collection('weeks').doc(wk));
-  src('nx',db.collection('weeks').doc(N.addDays(wk,7)));
+  /* Every posted week from the start of last month on, for the Week and Month views. */
+  src('wks',db.collection('weeks').where('week_start','>=',C.weekOf(C.monthAdd(t.slice(0,7),-1)+'-01')),true);
   src('flags',db.collection('flags'),true);
   src('rt',db.collection('routine').doc('main'));
   src('ag',db.collection('docs').doc('agreement'));
@@ -179,7 +186,7 @@ function paintFoot(){
 }
 function alertOff(){ OFFWARN='You\'re signed out, but this phone couldn\'t confirm notifications were turned off (no connection). Sign in again and tap Turn off, or turn off notifications for this page in Settings.'; showErr(); }
 function gate(b,k,what){ var s=S[k];
-  if(!s||!s.ready){ b.appendChild(el('div','quiet','Loading '+what+'…')); return false; }
+  if(!s||!s.ready){ b.appendChild(el('div','quiet','Loading '+what+'…'+(s&&s.wait?' If this stays, check your connection.':''))); return false; }
   if(s.err==='permission-denied'){ b.appendChild(el('div','miss','<b>This account can\'t see '+esc(what)+'.</b> If you signed in with a different Google account than the one you gave the family, sign out below and use that one.')); return false; }
   if(s.err){ b.appendChild(el('div','miss','<b>Could not load '+esc(what)+'</b> ('+esc(s.err)+'). It tries again on its own.')); return false; }
   return true; }
@@ -213,21 +220,24 @@ function paint(force){
     b.appendChild(el('div','miss','<b>This page isn\'t for this account.</b> You\'re signed in as '+esc(L.email())+'. If the family has a different address for you, sign out below and sign in with that one.'));
     app.appendChild(b); return; }
   var t=laDate(0), per=S.per&&S.per.data, todayHours=per&&per.days&&per.days[t];
-  var wkd=S.wk&&S.wk.data, plan=wkd&&wkd.days&&wkd.days[t];
+  var wkd=weeksMap()[weekOf(t)], plan=wkd&&wkd.days&&wkd.days[t];
 
   pushCard(b);
 
   /* Today */
   b.appendChild(el('div','sec','Today<em>'+esc(wdOf(t)+' '+dayLabel(t).replace('Today',''))+'</em>'));
   var c=el('div','card');
-  if(gate(c,'wk','this week\'s schedule')){
+  if(gate(c,'wks','this week\'s schedule')){
     if(plan) c.appendChild(el('div','',
       '<div class="big">'+esc(h12(plan.start||''))+' – '+esc(h12(plan.end||''))+'</div>'+
-      '<div class="note">School pickup <b>'+esc(h12(plan.pickup||''))+'</b></div>'+
+      '<div class="note">'+(plan.pickup?'School pickup <b>'+esc(h12(plan.pickup))+'</b>':'No school pickup')+'</div>'+
       (plan.homework?'<span class="tag hw">Homework</span>':'')+
       (plan.note?'<div class="note">'+esc(plan.note)+'</div>':'')));
+    else if(!S.wks.live) c.appendChild(el('div','quiet','Checking today\'s schedule…'));
+    else if((C.posted(weeksMap(),[S.fr0&&S.fr0.data],t)[t]||{}).st==='agreed') c.appendChild(el('div','quiet','You said yes to today. The times aren\'t posted yet, so text Sam or Amy.'));
     else c.appendChild(el('div','quiet',wkd?'Not on the schedule today.':'This week\'s schedule hasn\'t been posted yet.'));
   }
+  if(plan&&S.wks.ready&&!S.wks.live) c.appendChild(el('div','quiet','Reconnecting. This may be out of date.'));
   if(S.per&&S.per.ready&&!S.per.err){
     var x=todayHours||{};
     if(x.cancelled) c.appendChild(el('div','note','Cancelled by the family today.'));
@@ -244,29 +254,11 @@ function paint(force){
   }
   b.appendChild(c);
 
-  /* Weeks */
-  [['wk','This week',weekOf(t)],['nx','Next week',N.addDays(weekOf(t),7)]].forEach(function(w){
-    var s=S[w[0]], d=s&&s.data;
-    if(w[0]==='nx'&&s&&s.ready&&!s.err&&!d) return;
-    b.appendChild(el('div','sec',w[1]+'<em>'+esc(dayLabel(w[2]))+' – '+esc(dayLabel(N.addDays(w[2],6)))+'</em>'));
-    var cc=el('div','card');
-    if(gate(cc,w[0],w[1].toLowerCase())){
-      if(!d) cc.appendChild(el('div','quiet','Not posted yet.'));
-      else{
-        var ks2=Object.keys(d.days||{}).sort();
-        if(!ks2.length) cc.appendChild(el('div','quiet','No days this week.'));
-        ks2.forEach(function(k){ var x=d.days[k];
-          cc.appendChild(el('div','row','<div><b>'+esc(dayLabel(k))+'</b>'+(x.homework?'<br><span class="tag hw">Homework</span>':'')+(x.note?'<div class="note">'+esc(x.note)+'</div>':'')+'</div>'+
-            '<div class="v">'+esc(h12(x.start||''))+' – '+esc(h12(x.end||''))+'<br><span class="k">pickup '+esc(h12(x.pickup||''))+'</span></div>')); });
-        if(d.note) cc.appendChild(el('div','note',esc(d.note)));
-        cc.appendChild(el('div','quiet',(d.version>1?'Updated ':'Posted ')+esc(ts(d.published_at))));
-      }
-    }
-    b.appendChild(cc);
-  });
-
-  /* Fridays */
-  ['fr0','fr1'].forEach(function(k){ paintFridays(b,k); });
+  /* A Fridays question waits above the schedule until it's answered. */
+  var asks=['fr0','fr1'].filter(function(k){ var d=S[k]&&S[k].data; return !(d&&C.agreed(d)); });
+  asks.forEach(function(k){ paintFridays(b,k); });
+  paintSchedule(b,t);
+  ['fr0','fr1'].forEach(function(k){ if(asks.indexOf(k)<0) paintFridays(b,k); });
 
   /* Hours */
   var pid=N.periodStart(t), vp=PREV?N.periodStart(N.addDays(pid,-1)):pid, k2=PREV?'prev':'per';
@@ -330,6 +322,37 @@ function paint(force){
   b.appendChild(ac);
   app.appendChild(b);
 }
+/* My schedule (Sam, 2026-12-28; NANNY-SPEC.md §20): Week or Month, drawn by nanny-cal.js, the same
+   board the family checks. Only posted weeks, plus the Fridays Ava was asked about or agreed to. */
+var VIEW='', AT='';
+function weeksMap(){ var o={}; ((S.wks&&S.wks.data)||[]).forEach(function(w){ o[w.week_start||w.id]=w; }); return o; }
+function paintSchedule(b,t){
+  b.appendChild(el('div','sec','My schedule'));
+  var c=el('div','card'); b.appendChild(c);
+  if(!gate(c,'wks','your schedule')) return;
+  var ws=weeksMap(), fr=['fr0','fr1'].map(function(k){ return S[k]&&S[k].ready&&!S[k].err?S[k].data:null; });
+  if(!VIEW){ try{ VIEW=localStorage.getItem('nnView')==='month'?'month':'week'; }catch(e){ VIEW='week'; } }
+  if(!AT) AT=VIEW==='month'?t.slice(0,7):C.firstWeek(C.posted(ws,fr,t),t);
+  var mo=VIEW==='month', all;
+  var sg=el('div','seg','<button type="button" class="'+(mo?'':'on')+'" aria-pressed="'+!mo+'">Week</button><button type="button" class="'+(mo?'on':'')+'" aria-pressed="'+mo+'">Month</button>');
+  function mode(m){ if(m===VIEW) return; AT=C.clamp(m,m==='month'?N.addDays(AT,3).slice(0,7):(AT===t.slice(0,7)?C.firstWeek(C.posted(ws,fr,t),t):C.weekOf(AT+'-01')),t); VIEW=m; try{ localStorage.setItem('nnView',m); }catch(e){} paint(true); }
+  sg.children[0].onclick=function(){ mode('week'); }; sg.children[1].onclick=function(){ mode('month'); }; c.appendChild(sg);
+  var bd=C.bounds(VIEW,t);
+  var nv=el('div','nc-top','<button type="button" aria-label="Earlier">‹</button><b>'+esc(mo?C.monthName(AT,t):C.weekTitle(AT,t))+'</b><button type="button" aria-label="Later">›</button>');
+  function step(n){ AT=mo?C.monthAdd(AT,n):N.addDays(AT,7*n); paint(true); }
+  nv.children[0].disabled=AT<=bd[0]; nv.children[2].disabled=AT>=bd[1];
+  nv.children[0].onclick=function(){ step(-1); }; nv.children[2].onclick=function(){ step(1); }; c.appendChild(nv);
+  if(!S.wks.live) c.appendChild(el('div','quiet','Reconnecting. This is the last copy on this phone and may be out of date.'));
+  c.appendChild(el('div','',C.avaView({mode:VIEW,at:AT,today:t,weeks:ws,fris:fr})));
+  /* A month posted ahead (usually what the notification was about) is one tap away. */
+  var end=mo?C.monthEnd(AT):N.addDays(AT,6), next=Object.keys(all=C.posted(ws,fr,t)).filter(function(d){ return all[d].st==='on'&&d>end&&d>=t&&(!mo||d.slice(0,7)>AT); }).sort()[0];
+  if(next){ var nm=next.slice(0,7), cnt=Object.keys(all).filter(function(d){ return all[d].st==='on'&&d>=t&&d.slice(0,7)===nm; }).length;
+    var nb=el('button','btn sch-next','See '+esc(C.monthName(nm))+' ('+cnt+' day'+(cnt===1?'':'s')+')'); nb.type='button';
+    nb.onclick=function(){ VIEW='month'; AT=nm; paint(true); }; c.appendChild(nb); }
+  ['fr0','fr1'].forEach(function(k){ if(S[k]&&S[k].ready&&S[k].err) c.appendChild(el('div','quiet','Couldn\'t check the Fridays ('+esc(S[k].err)+').')); });
+  var last=Object.keys(ws).map(function(k){ return ws[k].published_at||''; }).sort().pop();
+  c.appendChild(el('div','quiet sch-end','If a day doesn\'t work, text Sam or Amy.'+(last?' Schedule last updated '+esc(ts(last))+'.':'')));
+}
 /* Notifications (Sam, 2026-11-18; NANNY-SPEC.md §17): a push when the family posts the week,
    sends the Fridays or answers a note. Asked once; "Not now" hides it for two weeks. */
 var PUSHBUSY=false;
@@ -367,12 +390,13 @@ function paintFridays(b,k){
   if(s.err){ b.appendChild(el('div','sec','Fridays')); var ec=el('div','card'); gate(ec,k,'the Fridays'); b.appendChild(ec); return; }
   var d=s.data; if(!d||!Array.isArray(d.order)||d.order.length<2) return;
   var name=MONTHS[+mo.slice(5)-1]||'', a=d.answer&&d.answer.v===d.version?d.answer:null, t=laDate(0);
-  if(a&&a.picked.every(function(x){ return x<t; })) return;
+  /* Once both agreed Fridays are posted, the schedule says it all. */
+  var seen=C.posted(weeksMap(),[d],t); if(a&&!a.picked.some(function(x){ return seen[x]&&seen[x].st==='agreed'; })) return;
   b.appendChild(el('div','sec',esc(name)+' Fridays<em>two a month</em>'));
   var c=el('div','card');
   if(a){
-    c.appendChild(el('div','frtop',a.picked.slice().sort().map(function(x){ return esc(dayLabel(x)); }).join(' and ')));
-    c.appendChild(el('div','quiet','Agreed'+(a.at?' '+esc(ts(a.at)):'')+'. These show up in your week once the family posts it. If something changes, text Sam or Amy.'));
+    c.appendChild(el('div','frtop',a.picked.filter(function(x){ return seen[x]&&seen[x].st==='agreed'; }).sort().map(function(x){ return esc(dayLabel(x)); }).join(' and ')));
+    c.appendChild(el('div','quiet','Agreed'+(a.at?' '+esc(ts(a.at)):'')+'. They show up on your schedule once the family posts the times. If something changes, text Sam or Amy.'));
     b.appendChild(c); return;
   }
   /* Keyed by month AND version: a month rollover or a re-send never inherits another list's picks. */

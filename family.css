@@ -451,6 +451,20 @@ a.sc-nl span{color:var(--t-cyan)}
 .nn-day:not(.on) .nn-dh b{color:var(--ink-faint)}
 .nn-dh,.nn-chk{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .nn-dh input,.nn-chk input{width:18px;height:18px;accent-color:var(--ac)}
+.pane:has(.nn-still){animation:none}
+.nn .nn-st{margin:12px 2px 0}
+.nn .nn-acts{flex-wrap:wrap;margin-top:14px}
+.nn .nn-eye{width:100%;margin-top:12px}
+.nn .nn-ed{margin:12px 0}
+.nn-edh b{font:700 19px/1.1 var(--disp);letter-spacing:.04em}
+.nn-ed input[type=text]{box-sizing:border-box}
+.nn-rev{margin-top:14px;padding:14px;border:1px solid #f0b86e;border-radius:10px;background:var(--panel2);font-size:14.5px;line-height:1.45}
+.nn-rev ul{list-style:none;margin:10px 0;padding:0}
+.nn-rev li{padding:8px 0;border-top:1px solid var(--line);color:var(--ink-soft)}
+.nn-rev li b{color:var(--ink)}
+.nn-was{color:var(--ink-mute)}
+.nn-rev p{margin:6px 0 0}
+.nn-warn{color:#f0b86e}
 .nn-rh{margin:12px 0 6px}
 .nn-rh:first-child{margin-top:0}
 .nn-rl{margin:0 0 4px 18px;padding:0;font-size:14px;line-height:1.5}
