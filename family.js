@@ -87,6 +87,10 @@ var SRC={
   cartreq:{ref:function(){return db.collection('household').doc('cart_requests');}},
   /* School tab (2026-11-09): items from feed_school.py, and each person's choices on them. */
   school:{ref:function(){return db.collection('family').doc('school');}},
+  /* House hunt (house.js, 2026-12-28): the swipe deck, each person's swipes, and the shared list. */
+  hdeck:{ref:function(){return db.collection('household').doc('house_deck');}},
+  hswipe:{ref:function(){return db.collection('household').doc('house_swipes');}},
+  hlist:{ref:function(){return db.collection('household').doc('house_list');}},
   smarks:{ref:function(){return db.collection('household').doc('school');}},
   /* Nanny tab (NANNY-SPEC.md, 2026-11-09): this pay period's hours. The id is today's period at
      subscribe time; paintNanny resubscribes when the period rolls over. */
@@ -294,7 +298,11 @@ function famFeed(b){
   if(!f){ b.appendChild(el('div','miss','<b>The school feed has never been written.</b> The 4am run posts it; until it has run once there is nothing to show.')); return null; }
   return f;
 }
+/* House hunt: house.js draws it; a page without that file simply has no house hunt. */
+var HH=window.HouseHunt?window.HouseHunt.create({el:el,esc:esc,me:ME,src:SRC,gate:gate,flash:flash,
+  render:function(){render();}, setTab:o.setTab, day:function(at){ var t=new Date(at); return isNaN(t)?'':dayLabel(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(t)); }}):null;
 function paintToday(b){
+  if(HH) HH.today(b);
   var f=famFeed(b); var today=laDate(0);
   if(f){
     if(f.date!==today){
@@ -1830,6 +1838,7 @@ function nnForm(date,d){
 }
 
 function paintInfo(b){
+  if(HH) HH.entry(b);
   var f=SRC.fam.ready&&!SRC.fam.err?SRC.fam.data:null;
   b.appendChild(el('div','sec','School day<em>from the school file</em>'));
   if(!SRC.fam.ready) b.appendChild(el('div','quiet','Loading…'));
@@ -1954,6 +1963,8 @@ return {
     var p=PANE; p.innerHTML=''; var box=el('div',anim?'pane':'');
     if(flashMsg) box.appendChild(el('div','bar warn',esc(flashMsg)));
     if(tab==='oct'){ OCT_OPEN=true; tab='info'; }   /* an old saved tab or link lands on Info, October open */
+    var hh=HH&&HH.showing(anim)&&tab==='info';
+    if(hh) HH.paint(box); else
     (({today:paintToday,school:paintSchool,todo:paintTodo,meals:paintMeals,info:paintInfo,nanny:paintNanny})[tab]||paintToday)(box);
     p.appendChild(box);
   },
