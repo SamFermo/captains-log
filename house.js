@@ -17,8 +17,8 @@
    offered is price or place. Never read a swipe as a vote on location or rent. */
 (function(){
 "use strict";
-var WHY={y:['Outside look','Kitchen','Natural light','Colors and finishes','Layout','Old character','Clean and modern','Yard'],
-  n:['Outside look','Kitchen','Too dark','Colors and finishes','Layout','Too dated','Too plain','Yard']};
+var WHY={y:['Outside look','Kitchen','Natural light','Colors and finishes','Layout','Old character','Clean and modern','Yard','Something else'],
+  n:['Outside look','Kitchen','Too dark','Colors and finishes','Layout','Too dated','Too plain','Yard','Something else']};
 var ANS=['Like','Maybe','Pass'];
 
 /* ── pure helpers, exported for the tests and the Sheet sync ── */
@@ -51,7 +51,7 @@ function left(deck,sw,p){ return ((deck&&deck.homes)||[]).filter(function(h){ re
 
 function create(c){
   var el=c.el, esc=c.esc, ME=c.me, YOU=ME==='sam'?'Sam':'Amy', THEM=ME==='sam'?'Amy':'Sam';
-  var open=false, keep=false, view=null, last=null, SHOT={}, SEEN={}, DRAFT={}, OPENF={}, addText='', addMsg='', busy=false;
+  var open=false, keep=false, view=null, last=null, SHOT={}, SEEN={}, DRAFT={}, OPENF={}, addText='', addMsg='', PEND=null, JUMP='';
   function src(k){ var s=c.src[k]; return s.ready&&!s.err?s.data:null; }
   function money(n){ return n?'$'+Number(n).toLocaleString('en-US'):''; }
   function save(k,o){ return c.src[k].ref().set(o,{merge:true}).then(function(){return true;},function(e){
@@ -104,7 +104,7 @@ function create(c){
   /* Fetch a card's first photos before it is on top. */
   function ahead(h){ if(SEEN[h.id]) return; SEEN[h.id]=1; pics(h).slice(0,3).forEach(function(u){ var i=new Image(); i.referrerPolicy='no-referrer'; i.src=u; }); }
   /* The photos are a strip you swipe, with the next one showing at the edge. Swiping them never
-     answers: only the two buttons, the words under the photos, or the arrow keys do (Sam, 12/28).
+     answers. Only the two buttons do (Sam, 12/28).
      The last panel opens the full listing. */
   function photoBox(h){
     var x=el('div','hh-ph'), P=pics(h);
@@ -140,7 +140,6 @@ function create(c){
   function safeLink(u,t){ var a=el('a','lnk',t); a.href=u; a.target='_blank'; a.rel='noopener noreferrer'; return a; }
   function deckCard(h){
     var k=el('article','hh-card'); k.appendChild(photoBox(h));
-    k.appendChild(el('span','hh-st y','Like')); k.appendChild(el('span','hh-st n','Pass'));
     k.appendChild(el('div','hh-b','<div class="hh-ad">'+esc(h.name)+'</div><div class="hh-p"><b>'+esc(money(h.rent))+'</b><span>'+esc(facts(h))+'</span></div>'+
       '<div class="hh-ex"><b>Just an example.</b> Not one we’re considering. Ignore where it is; go by the style.</div>'));
     if(h.url) k.querySelector('.hh-p').insertAdjacentElement('afterend',zlink(h));
@@ -151,50 +150,39 @@ function create(c){
     var d=deck(); if(!d||!(d.homes||[]).length){ b.appendChild(el('div','quiet','No homes in the style round yet.')); return; }
     var L=left(d,sw(),ME), h=L[0], N=d.homes.length;
     if(!h) return paintDone(b,d);
-    if(N===L.length) b.appendChild(el('div','bar','These '+N+' homes are only examples, so Claude can learn your style. None of them is a real option for us, and some are far outside our area, so don’t pass on one because of where it is. '+THEM+' can’t see your answers until you’ve both finished.'));
+    if(N===L.length) b.appendChild(el('div','bar','These '+N+' homes are only examples, so Claude can learn your style. None of them is a real option for us, and some are far outside our area, so don’t pass on one because of where it is. Pick at least one reason each time. '+THEM+' can’t see your answers until you’ve both finished.'));
     b.appendChild(el('div','hh-top','<span>'+(N-L.length+1)+' of '+N+'</span><span>Style only</span>'));
-    var k=deckCard(h); b.appendChild(k); bind(k,h);
-    var r=el('div','hh-go'), no=el('button','btn hh-n','Not my style'), ye=el('button','btn hh-y','My style');
-    no.onclick=function(){swipe(k,h,false);}; ye.onclick=function(){swipe(k,h,true);}; r.appendChild(no); r.appendChild(ye); b.appendChild(r);
-    whyRow(b,d);
+    b.appendChild(deckCard(h));
+    /* An answer is held here, unsaved, until it has a reason. Then answer and reasons save together. */
+    var P=PEND&&PEND.id===h.id?PEND:null, r=el('div','hh-go');
+    [[false,'hh-n','Not my style'],[true,'hh-y','My style']].forEach(function(q){
+      var x=el('button','btn '+q[1]+(P&&P.y===q[0]?' on':''),q[2]); x.setAttribute('aria-pressed',!!P&&P.y===q[0]);
+      x.onclick=function(){ if(P&&P.y===q[0]) return; PEND={id:h.id,y:q[0],w:[]}; JUMP='why'; c.render(); }; r.appendChild(x); });
+    b.appendChild(r);
+    if(P) b.appendChild(whyBox(h,P));
+    else backRow(b,d);
     L.slice(1,3).forEach(ahead);
+    jump(b);
   }
-  function whyRow(b,d){
-    var x=last&&swiped(sw(),ME,last); if(!x) return;
-    var h=d.homes.filter(function(q){return q.id===last;})[0]; if(!h) return;
-    var w=el('div','hh-why'); w.appendChild(el('p','',(x.y?'You liked ':'You passed on ')+'“'+esc(h.name)+'.” What was it? Skip this if you like.'));
-    var cs=el('div','chips'), W=x.w||[];
-    WHY[x.y?'y':'n'].forEach(function(t){ var q=el('button','chip'+(W.indexOf(t)>=0?' on':''),t); q.setAttribute('aria-pressed',W.indexOf(t)>=0);
-      q.onclick=function(){ var id=h.id, o={}; o[ME]={}; o[ME][id]={w:W.indexOf(t)>=0?W.filter(function(z){return z!==t;}):W.concat(t)}; save('hswipe',o); }; cs.appendChild(q); });
-    var u=el('button','lnk','Undo'); u.onclick=function(){ var o={}; o[ME]={}; o[ME][h.id]={y:null,w:[],at:now()}; last=null; save('hswipe',o); };
-    cs.appendChild(u); w.appendChild(cs); b.appendChild(w);
+  function whyBox(h,P){
+    var w=el('div','hh-why'), cs=el('div','chips'); w.appendChild(el('p','',P.y?'What did you like? Pick at least one.':'What put you off? Pick at least one.'));
+    WHY[P.y?'y':'n'].forEach(function(t){ var on=P.w.indexOf(t)>=0, q=el('button','chip'+(on?' on':''),t); q.setAttribute('aria-pressed',on);
+      q.onclick=function(){ on=!on; P.w=on?P.w.concat(t):P.w.filter(function(z){return z!==t;}); q.classList.toggle('on',on); q.setAttribute('aria-pressed',on); next(); }; cs.appendChild(q); });
+    w.appendChild(cs);
+    var g=el('button','btn pri hh-nx',''); function next(){ g.disabled=!P.w.length; g.textContent=P.w.length?'Next home':'Pick a reason first'; } next();
+    g.onclick=function(){ if(PEND!==P||!P.w.length) return;
+      var o={}; o[ME]={}; o[ME][h.id]={y:P.y,w:P.w,at:now()}; PEND=null; last=h.id; JUMP='top';
+      save('hswipe',o).then(function(ok){ if(!ok){ PEND=PEND||P; last=null; c.render(); } }); };
+    w.appendChild(g); return w;
   }
-  function swipe(k,h,y){
-    if(busy) return; busy=true;
-    k.classList.remove('drag'); k.style.transform='translateX('+(y?130:-130)+'%) rotate('+(y?14:-14)+'deg)'; k.style.opacity='0';
-    setTimeout(function(){ busy=false; var o={}; o[ME]={}; o[ME][h.id]={y:y,w:[],at:now()}; last=h.id;
-      save('hswipe',o).then(function(ok){ if(!ok){ last=null; c.render(); } }); },230);
+  /* Take back the last answer. */
+  function backRow(b,d){
+    var x=last&&swiped(sw(),ME,last), h=x&&d.homes.filter(function(q){return q.id===last;})[0]; if(!h) return;
+    var u=el('button','lnk','‹ Change my last answer'); u.onclick=function(){ var o={}; o[ME]={}; o[ME][h.id]={y:null,w:[],at:now()}; last=null; JUMP='top'; save('hswipe',o); };
+    b.appendChild(u);
   }
-  /* Arrow keys, on a computer. One listener for the life of the page; it only acts on a card on screen. */
-  var CUR=null;
-  document.addEventListener('keydown',function(e){
-    if(!CUR||!CUR.k.isConnected||!CUR.k.offsetParent||e.metaKey||e.ctrlKey||e.altKey||e.repeat) return;
-    var t=e.composedPath?e.composedPath()[0]:e.target; if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-    if(e.key==='ArrowRight'||e.key==='ArrowLeft'){ e.preventDefault(); swipe(CUR.k,CUR.h,e.key==='ArrowRight'); } });
-  function bind(k,h){
-    CUR={k:k,h:h};
-    var sx=null, sy=0, x=0, on=false;
-    function reset(){ sx=null; on=false; x=0; k.classList.remove('drag'); k.style.transform=''; k.querySelectorAll('.hh-st').forEach(function(s){s.style.opacity=0;}); }
-    k.addEventListener('pointerdown',function(e){ if(busy||(e.button&&e.button>0)||e.target.closest('.hh-ph')) return; sx=e.clientX; sy=e.clientY; x=0; on=false; });
-    k.addEventListener('pointermove',function(e){ if(sx===null) return; x=e.clientX-sx;
-      if(!on){ if(Math.abs(x)<9||Math.abs(x)<Math.abs(e.clientY-sy)) return; on=true; k.classList.add('drag'); try{k.setPointerCapture(e.pointerId);}catch(_){} }
-      k.style.transform='translateX('+x+'px) rotate('+(x/20)+'deg)';
-      k.querySelector('.hh-st.y').style.opacity=Math.max(0,Math.min(1,x/90)); k.querySelector('.hh-st.n').style.opacity=Math.max(0,Math.min(1,-x/90)); });
-    k.addEventListener('pointerup',function(){ if(sx===null) return; var go=on&&Math.abs(x)>85, y=x>0, was=on;
-      if(was) k.addEventListener('click',function s(e){ e.stopPropagation(); e.preventDefault(); },{capture:true,once:true});
-      if(go){ sx=null; on=false; swipe(k,h,y); } else reset(); });
-    k.addEventListener('pointercancel',reset);
-  }
+  function jump(b){ var j=JUMP; if(!j) return; JUMP='';
+    requestAnimationFrame(function(){ var e=b.querySelector(j==='why'?'.hh-why':'.hh-top'); if(e&&e.isConnected) e.scrollIntoView({block:j==='why'?'end':'start',behavior:'smooth'}); }); }
   function mini(h,extra){ var r=el('div','hh-mi'); var t=el('div','','<b>'+esc(h.name)+'</b><small>'+esc([money(h.rent),facts(h)].filter(Boolean).join(', '))+'</small>'+(extra?'<small>'+extra+'</small>':''));
     r.appendChild(t); r.appendChild(safeLink(h.url,'See it ›')); return r; }
   function paintDone(b,d){
@@ -202,7 +190,7 @@ function create(c){
     if(tl){
       b.appendChild(el('div','clear','You’re done. You liked '+mine+' of '+d.homes.length+'.'));
       b.appendChild(el('div','tnote',THEM+' has '+tl+' to go. When you’ve both finished, this shows what you both liked and where you split.'));
-      whyRow(b,d); return; }
+      backRow(b,d); return; }
     var G={both:[],split:[],none:0};
     d.homes.forEach(function(h){ var m=swiped(S,ME,h.id), t=swiped(S,other(ME),h.id);
       if(m.y&&t.y) G.both.push(h); else if(m.y!==t.y) G.split.push([h,m,t]); else G.none++; });
