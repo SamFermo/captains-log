@@ -4091,14 +4091,18 @@ function pelAdoptClass(){ if(state.workout||!pelClassRow(DATE)) return;
 /* Past days: a row done after the Bridge last loaded that day (an evening row, or one synced
    at 4am) is folded into that day's ledger row HERE, by Sam's own page, because only the page
    writes bridge_state/_streak (captain's log rule). Fills m/rs/sk and wk=1 only when Peloton
-   has more meters than the row; never creates a day that was never opened. */
+   has more meters than the row; never creates a day that was never opened.
+   LATE ROWS PAY, 2026-12-29 (Sam: "build a fix"). A day whose row was not ticked yet gets the row's
+   points as it turns to wk=1. wk and xp save in the same ledger write, so a day pays once: a day
+   already at wk=1 only has its numbers filled in. */
+function pelLatePay(d){ if(d.wk===1) return; d.wk=1; d.xp=((typeof d.xp==='number')?d.xp:(+d.closed||0))+W.workout; }
 function pelFoldPast(){
   var rs=(PELO&&PELO.rows)||{}, hit=false;
   (ledger.days||[]).forEach(function(d){
-    if(d&&d.d&&d.d<DATE&&d.wk!==1&&pelClassRow(d.d)){ d.wk=1; d.sub=1; hit=true; }
+    if(d&&d.d&&d.d<DATE&&d.wk!==1&&pelClassRow(d.d)){ pelLatePay(d); d.sub=1; hit=true; }
     if(!d||!d.d||d.d>=DATE||!rs[d.d]||!rs[d.d].length) return;
     var tt=pelTotals(rs[d.d]); if(tt.m<=(+d.m||0)) return;
-    d.m=tt.m; if(tt.t) d.rs=tt.t; if(tt.k) d.sk=tt.k; d.wk=1; d.pel=1; hit=true; });
+    d.m=tt.m; if(tt.t) d.rs=tt.t; if(tt.k) d.sk=tt.k; pelLatePay(d); d.pel=1; hit=true; });
   if(hit) PEL_NEW=true;
 }
 function pelBest2k(){ var best=0, rs=(PELO&&PELO.rows)||{};
