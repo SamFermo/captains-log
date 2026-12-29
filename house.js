@@ -103,23 +103,38 @@ function create(c){
   function pics(h){ return (h.photos||[]).filter(function(u){ return /^(https:\/\/|data:image\/)/.test(u); }); }
   /* Fetch a card's first photos before it is on top. */
   function ahead(h){ if(SEEN[h.id]) return; SEEN[h.id]=1; pics(h).slice(0,3).forEach(function(u){ var i=new Image(); i.referrerPolicy='no-referrer'; i.src=u; }); }
+  /* The photos are a strip you swipe, with the next one showing at the edge. Swiping them never
+     answers: only the two buttons, the words under the photos, or the arrow keys do (Sam, 12/28).
+     The last panel opens the full listing. */
   function photoBox(h){
-    var x=el('div','hh-ph'), P=pics(h), n=SHOT[h.id]||0;
-    function draw(){
-      x.innerHTML='';
-      if(!P.length){ x.appendChild(el('div','hh-np','No photos for this one.')); return; }
-      if(n>=P.length) n=0;
-      var i=el('img',''); i.referrerPolicy='no-referrer'; i.alt='Photo '+(n+1)+' of '+P.length+', '+h.name; i.draggable=false;
-      i.onerror=function(){ var w=el('div','hh-np'), r=el('button','lnk','This photo didn’t load. Try again'); r.onclick=draw; w.appendChild(r); i.replaceWith(w); };
-      i.src=P[n]; x.appendChild(i);
-      if(P.length>1){
-        [[-1,'Previous photo','hh-l'],[1,'Next photo','hh-r']].forEach(function(d){
-          var t=el('button',d[2],d[0]<0?'‹':'›'); t.setAttribute('aria-label',d[1]);
-          t.onclick=function(){ n=(n+d[0]+P.length)%P.length; SHOT[h.id]=n; draw(); }; x.appendChild(t); });
-        x.appendChild(el('div','hh-ct',(n+1)+' / '+P.length)); }
-    }
-    draw(); return x;
+    var x=el('div','hh-ph'), P=pics(h);
+    if(!P.length){ x.appendChild(el('div','hh-np','No photos for this one.')); return x; }
+    var s=el('div','hh-sc'), n=Math.min(SHOT[h.id]||0,P.length), S=[], ct=el('div','hh-ct'), B=[];
+    P.forEach(function(u,q){
+      var d=el('div','hh-sl');
+      (function draw(){
+        d.innerHTML=''; var i=el('img',''); i.referrerPolicy='no-referrer'; i.alt='Photo '+(q+1)+' of '+P.length+', '+h.name; i.draggable=false;
+        if(q>2) i.loading='lazy';
+        i.onerror=function(){ var w=el('div','hh-np'), r=el('button','lnk','This photo didn’t load. Try again'); r.onclick=draw; w.appendChild(r); i.replaceWith(w); };
+        i.src=u; d.appendChild(i); })();
+      S.push(d); s.appendChild(d); });
+    if(h.url){ var e=el('div','hh-sl hh-end','<p>That’s all '+P.length+' photos here.</p>'); e.appendChild(zlink(h)); S.push(e); s.appendChild(e); }
+    x.appendChild(s);
+    function left0(q){ return Math.min(S[q].offsetLeft-S[0].offsetLeft,s.scrollWidth-s.clientWidth); }
+    function label(){ ct.textContent=n>=P.length?'':n?(n+1)+' of '+P.length:'1 of '+P.length+(P.length>1?' · swipe for more':'');
+      ct.classList.toggle('hide',n>=P.length); if(B.length){ B[0].classList.toggle('hide',n===0); B[1].classList.toggle('hide',n===S.length-1); } }
+    if(S.length>1) [[-1,'Previous photo','hh-l','‹'],[1,'Next photo','hh-r','›']].forEach(function(d){
+      var t=el('button',d[2],d[3]); t.setAttribute('aria-label',d[1]);
+      t.onclick=function(){ var q=Math.max(0,Math.min(S.length-1,n+d[0])); n=q; SHOT[h.id]=n; label(); s.scrollTo({left:left0(q),behavior:'smooth'}); }; B.push(t); x.appendChild(t); });
+    x.appendChild(ct); label();
+    var T; s.addEventListener('scroll',function(){ clearTimeout(T); T=setTimeout(function(){ if(!s.isConnected||!s.clientWidth) return;
+      var best=0; S.forEach(function(_,q){ if(Math.abs(left0(q)-s.scrollLeft)<Math.abs(left0(best)-s.scrollLeft)) best=q; });
+      n=best; SHOT[h.id]=n; label(); },90); },{passive:true});
+    if(n) requestAnimationFrame(function(){ s.scrollLeft=left0(n); });
+    return x;
   }
+  function zlink(h){ var a=safeLink(h.url,/(^|\.)zillow\.com$/.test(host(h.url))?'Look closer on Zillow ›':'See the full listing ›'); a.draggable=false; return a; }
+  function host(u){ try{ return new URL(u).hostname; }catch(e){ return ''; } }
   function facts(h){
     return [h.beds?h.beds+' bed':'',h.baths?h.baths+' bath':'',h.sqft?Number(h.sqft).toLocaleString('en-US')+' sq ft':''].filter(Boolean).join(', '); }
   function safeLink(u,t){ var a=el('a','lnk',t); a.href=u; a.target='_blank'; a.rel='noopener noreferrer'; return a; }
@@ -128,6 +143,7 @@ function create(c){
     k.appendChild(el('span','hh-st y','Like')); k.appendChild(el('span','hh-st n','Pass'));
     k.appendChild(el('div','hh-b','<div class="hh-ad">'+esc(h.name)+'</div><div class="hh-p"><b>'+esc(money(h.rent))+'</b><span>'+esc(facts(h))+'</span></div>'+
       '<div class="hh-ex"><b>Just an example.</b> Not one we’re considering. Ignore where it is; go by the style.</div>'));
+    if(h.url) k.querySelector('.hh-p').insertAdjacentElement('afterend',zlink(h));
     return k;
   }
   function paintSwipe(b){
@@ -138,7 +154,7 @@ function create(c){
     if(N===L.length) b.appendChild(el('div','bar','These '+N+' homes are only examples, so Claude can learn your style. None of them is a real option for us, and some are far outside our area, so don’t pass on one because of where it is. '+THEM+' can’t see your answers until you’ve both finished.'));
     b.appendChild(el('div','hh-top','<span>'+(N-L.length+1)+' of '+N+'</span><span>Style only</span>'));
     var k=deckCard(h); b.appendChild(k); bind(k,h);
-    var r=el('div','hh-go'), no=el('button','btn hh-n','← Not my style'), ye=el('button','btn hh-y','My style →');
+    var r=el('div','hh-go'), no=el('button','btn hh-n','Not my style'), ye=el('button','btn hh-y','My style');
     no.onclick=function(){swipe(k,h,false);}; ye.onclick=function(){swipe(k,h,true);}; r.appendChild(no); r.appendChild(ye); b.appendChild(r);
     whyRow(b,d);
     L.slice(1,3).forEach(ahead);
@@ -169,7 +185,7 @@ function create(c){
     CUR={k:k,h:h};
     var sx=null, sy=0, x=0, on=false;
     function reset(){ sx=null; on=false; x=0; k.classList.remove('drag'); k.style.transform=''; k.querySelectorAll('.hh-st').forEach(function(s){s.style.opacity=0;}); }
-    k.addEventListener('pointerdown',function(e){ if(busy||(e.button&&e.button>0)) return; sx=e.clientX; sy=e.clientY; x=0; on=false; });
+    k.addEventListener('pointerdown',function(e){ if(busy||(e.button&&e.button>0)||e.target.closest('.hh-ph')) return; sx=e.clientX; sy=e.clientY; x=0; on=false; });
     k.addEventListener('pointermove',function(e){ if(sx===null) return; x=e.clientX-sx;
       if(!on){ if(Math.abs(x)<9||Math.abs(x)<Math.abs(e.clientY-sy)) return; on=true; k.classList.add('drag'); try{k.setPointerCapture(e.pointerId);}catch(_){} }
       k.style.transform='translateX('+x+'px) rotate('+(x/20)+'deg)';

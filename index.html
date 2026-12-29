@@ -45,7 +45,7 @@
 <script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
 <script src="nanny-chat.js?v=20261228i"></script>
-<script src="house.js?v=20261228h"></script>
+<script src="house.js?v=20261228j"></script>
 <script src="family.js?v=20261228i"></script>
 
 <style>
@@ -3368,7 +3368,7 @@ function famMount(){
   if(FAM_ROOT) return true;
   var host=$('#famHost'); if(!host||!host.attachShadow) return false;
   FAM_ROOT=host.attachShadow({mode:'open'});
-  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261228h';
+  var ln=document.createElement('link'); ln.rel='stylesheet'; ln.href='family.css?v=20261228j';
   FAM_PANE=document.createElement('div');
   FAM_ROOT.appendChild(ln); FAM_ROOT.appendChild(FAM_PANE);
   return true;
