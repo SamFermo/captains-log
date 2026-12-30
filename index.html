@@ -41,7 +41,7 @@
      and Amy's can never drift. Defer-free on purpose: it only defines FamilyHub, it runs
      nothing, and the app script checks for it rather than assuming it, so a missing file
      costs the family tabs and never the Bridge. -->
-<script src="training.js?v=20261230s"></script>
+<script src="training.js?v=20261230w"></script>
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
@@ -2963,7 +2963,10 @@ var BOOKS_OWN=[], BOOKS_NO=[];
    water lands near 96oz rather than the full 125. The familiar "eight glasses"
    is 64oz and has no strong evidence behind it, which would have made it a soft
    target for someone on his feet through a hot service. */
-var WATER_TARGET=8, WATER_OZ=12;
+/* 2026-12-30, Sam: "I drink my water in 40 oz water bottles at a time ... Shooting for 120oz a day." From WATER_NEW on, one tick is
+   one 40oz bottle and three make the day. A day before it was counted in 12oz glasses, eight of them, and is always read that way. */
+var WATER_NEW='2026-12-31';
+function waterOf(k){ return k>=WATER_NEW?{n:3,oz:40,one:'bottle'}:{n:8,oz:12,one:'glass'}; }
 
 /* ══ THE WEIGHTS ═══════════════════════════════════════════════════════════
    Phase 2, set 2026-08-04. This is the REVERSIBLE layer and that is the whole
@@ -3142,7 +3145,7 @@ var W={
    back half of a day live. If Sam finds himself stopping at five, the fix is a
    half tier going back in, and it costs nothing because these retune freely. */
 function intakeXp(){
-  return ((state.water||0)>=WATER_TARGET && state.cider && state.vits) ? W.intake : 0;
+  return ((state.water||0)>=waterOf(DATE).n && state.cider && state.vits) ? W.intake : 0;
 }
 
 /* One place that answers "what are today's routine steps", so the scorer, the block
@@ -3495,7 +3498,7 @@ function mapShow(){
   $('#mapSeg').classList.toggle('hide',!on); $('#mapView').classList.toggle('hide',!m); $('#bridgeView').classList.toggle('hide',!on||BV!=='log');
   document.body.classList.toggle('map-on',m);
   document.querySelectorAll('#mapSeg button').forEach(function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-v')===BV?'true':'false'); });
-  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261230h'+(MAP_AT?'#'+MAP_AT:''));
+  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261230w'+(MAP_AT?'#'+MAP_AT:''));
   mapFit();
 }
 /* The map fills whatever is left between its top edge and the tab bar, so the page itself never scrolls behind it. */
@@ -4389,7 +4392,7 @@ function trnHost(){
       next:(tier?tier.n+' rows pays +'+tier.p:'All 7 rows, top tier')+'. '+(m>=W.metersGoal?'Meters goal met, +'+W.metersGoalBonus+'.':'The meters goal pays +'+W.metersGoalBonus+'.'), last:lw};
   }
   return { W:W, day:function(){ return DATE; }, ok:function(){ return !trnStale(); },
-    state:function(){ return {water:state.water||0,shake:!!state.vits,cider:!!state.cider,row:!!state.workout,sub:!!state.rowSub,m:state.meters||0,secs:state.rowSecs||0,sk:state.strokes||0,pu:state.pushups||0,pk:state.plankSecs||0}; },
+    state:function(){ var c=waterOf(DATE); return {water:state.water||0,goal:c.n,oz:c.oz,one:c.one,shake:!!state.vits,cider:!!state.cider,row:!!state.workout,sub:!!state.rowSub,m:state.meters||0,secs:state.rowSecs||0,sk:state.strokes||0,pu:state.pushups||0,pk:state.plankSecs||0}; },
     put:function(p){ if(trnStale()) return false; Object.assign(state,p); saveState(); trnFlush(); return true; },
     cup:function(f,v){ if(!trnStale()) intakeSet(f,v); }, recipe:function(){ showText(SHAKE_RECIPE,'Morning shake'); }, saveError:function(){ return window.SAVE_ERR||''; },
     rows:function(){ return ledger.days||[]; }, peloton:pelDay, strength:function(d){ return !!pelStrength(d); }, classToday:function(){ return !!pelStrength(DATE); }, classRow:function(){ return pelClassRow(DATE); },
@@ -4444,12 +4447,12 @@ var TRN_LINK=(function(){
     var d=DATE, mine=now(), extra={r:state.workout?1:0,m:state.meters||0,k:drillDone().pk?1:0,u:drillDone().pu?1:0};
     if(base&&baseDay===d&&same(mine,base)&&shared&&same(shared,base)&&shared.r===extra.r&&shared.k===extra.k&&shared.u===extra.u&&shared.m===extra.m) return;
     busy=true; var tot, r=ref().collection('days').doc(d), b=db.collection('bridge_state').doc(d);
-    db.runTransaction(function(tx){ return tx.get(r).then(function(s){ var x=s.exists?s.data():{}; tot=TRAINING.merge(mine,(baseDay===d&&base)||x.seen||{},x);
+    db.runTransaction(function(tx){ return tx.get(r).then(function(s){ var x=s.exists?s.data():{}; tot=TRAINING.merge(mine,(baseDay===d&&base)||x.seen||{},x,waterOf(d).n);
       tx.set(r,Object.assign({},tot,extra,{seen:tot,by:'bridge',at:Date.now(),tok:x.tok||''}));
       tx.set(b,{water:tot.w,cider:tot.c,vits:tot.s,pushups:tot.p,updated_at:new Date().toISOString(),by:user.email},{merge:true}); }); })
     .then(function(){ tries=0; if(DATE!==d||window.TRN_STATE_DATE!==d) return; base=tot; baseDay=d;
       DAY_RAW[d]=Object.assign({},DAY_RAW[d],{water:tot.w,cider:tot.c,vits:tot.s,pushups:tot.p});
-      var cur=now(), nx=TRAINING.merge(cur,mine,tot);   // taps made here while that was saving stay on top
+      var cur=now(), nx=TRAINING.merge(cur,mine,tot,waterOf(d).n);   // taps made here while that was saving stay on top
       if(!same(nx,cur)){ state.water=nx.w; state.cider=nx.c; state.vits=nx.s; state.pushups=nx.p; var fire=intakeXp()&&!state.intakeJp; if(fire) state.intakeJp=true;
         saveState(); trnFlush(); if(INTK_PAINT) INTK_PAINT(); trnPaint(); if(fire) showIntakeJackpot(); }
       if(!same(nx,tot)) again=true; })
@@ -4479,9 +4482,9 @@ var TRN_LINK=(function(){
 function latePush(){ if(!BESTS||BESTS.pu==null) return false; var up=false;
   (ledger.days||[]).forEach(function(d){ var p=+(d&&d.pu)||0; if(d&&d.d<DATE&&p>BESTS.pu&&p<=BESTS.pu*2+10){ BESTS.pu=p; up=true; } }); return up; }
 function cupLate(k,x){
-  var l=ledger.days||[], r=l.filter(function(q){ return q&&q.d===k; })[0], w=Math.min(WATER_TARGET,+x.w||0), p=+x.p||0;
+  var l=ledger.days||[], r=l.filter(function(q){ return q&&q.d===k; })[0], goal=waterOf(k).n, w=Math.min(goal,+x.w||0), p=+x.p||0;
   if(!r){ if(!w&&!x.c&&!x.s&&!p) return false; r=lateRow(k); if(!r) return false; }
-  var full=function(){ return (r.water||0)>=WATER_TARGET&&r.cider&&r.vits; }, was=full(), old=JSON.stringify(r);
+  var full=function(){ return (r.water||0)>=goal&&r.cider&&r.vits; }, was=full(), old=JSON.stringify(r);
   r.water=Math.max(+r.water||0,w); r.cider=!!(r.cider||x.c); r.vits=!!(r.vits||x.s); if(p>(+r.pu||0)) r.pu=p;
   if(full()&&!was) r.xp=((typeof r.xp==='number')?r.xp:(+r.closed||0))+W.intake;
   return JSON.stringify(r)!==old;
@@ -6121,7 +6124,7 @@ function showHabitJackpot(kicker, award, why){
 }
 function showIntakeJackpot(){
   showHabitJackpot('Intake complete', W.intake,
-    '<b>'+(WATER_TARGET*WATER_OZ)+'oz</b>, fire cider and the morning shake (whey, creatine, psyllium, multi, D3, probiotic). All three, '+
+    '<b>'+(waterOf(DATE).n*waterOf(DATE).oz)+'oz</b>, fire cider and the morning shake (whey, creatine, psyllium, multi, D3, probiotic). All three, '+
     'which is the only way this one pays.');
 }
 function showRoutineJackpot(){
@@ -7323,7 +7326,7 @@ FACE.routine=function(sec){
   // the track is nearly earned when a missed tap means it is worth nothing.
   var sup=(state.cider?'c':'')+(state.vits?'v':'');
   var mini='<div><span class="k">Intake</span><span class="v">'+
-    (state.water||0)+'/'+WATER_TARGET+(sup?' <span>+'+sup+'</span>':'')+'</span></div>'+
+    (state.water||0)+'/'+waterOf(DATE).n+(sup?' <span>+'+sup+'</span>':'')+'</span></div>'+
     (sec.stats||[]).slice(0,2).map(function(x){
       return '<div><span class="k">'+esc(x.label)+'</span><span class="v">'+esc(x.value)+'</span></div>';
     }).join('');
@@ -9776,8 +9779,8 @@ var INTK_PAINT=null;
 /* One place sets an intake value (2026-12-27): the thermometers above and the glasses on the map both call it. */
 function intakeSet(f,v){
   var was=intakeXp();
-  // Clamped at both ends: no credit for a ninth cup, no negative water.
-  if(f==='water') state.water=Math.max(0,Math.min(WATER_TARGET,+v||0));
+  // Clamped at both ends: no credit past the day's goal, no negative water.
+  if(f==='water') state.water=Math.max(0,Math.min(waterOf(DATE).n,+v||0));
   else if(f==='cider'||f==='vits') state[f]=!!v;
   else return;
   /* Transition into complete, guarded by the persisted flag, exactly as before. */
@@ -9796,7 +9799,7 @@ window.BRIDGE_DAY=(function(){
   var subs=[], busy=false;
   function ok(){ var t=todayKey(); return !!DATA && DATE===t && window.TRN_STATE_DATE===t; }
   return {
-    get:function(){ return ok()?{date:DATE,water:state.water||0,cider:!!state.cider,vits:!!state.vits,row:!!state.workout,str:!!state.str,err:window.SAVE_ERR||'',
+    get:function(){ return ok()?{date:DATE,goal:waterOf(DATE).n,oz:waterOf(DATE).oz,water:state.water||0,cider:!!state.cider,vits:!!state.vits,row:!!state.workout,str:!!state.str,err:window.SAVE_ERR||'',
       meters:state.meters||0,secs:state.rowSecs||0,push:state.pushups||0,plank:state.plankSecs||0}:null; },
     /* Past 4am, or before today's state has loaded, nothing is written: the page reloads its day and the tap is refused. */
     set:function(f,v){ if(!user||!ok()){ if(user&&!busy){ busy=true; setTimeout(function(){busy=false;},8000); load(); } return false; } intakeSet(f,v); return true; },
@@ -10841,7 +10844,7 @@ window.BRIDGE_UI={on:window.NB,user:function(){return user;},db:function(){retur
     hbSetTab('bridge'); $('#ebMark').textContent=BV==='log'?'Record':'Bridge';
     if(r==='train'){ var t=$('#cardsLog [data-k=routine]'); if(t) t.click(); } },
   map:function(id){ var f=$('#mapFrame'); if(!/^[a-z0-9-]{1,40}$/.test(id)) return; MAP_AT=id;
-    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261230h#'+id); }catch(e){} },
+    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261230w#'+id); }catch(e){} },
   orders:function(){ if(DATA) openDetail(OCARD,null); },
   /* The new page could not start: put the old Bridge back, whole. */
   old:function(){ window.NB=false; window.BRIDGE_HOME=null; document.body.classList.remove('nb','nb-home','nb-own','gx'); window.GX=false; BV='map'; if(user) hbSetTab('bridge'); }};
@@ -10853,9 +10856,9 @@ if(!window.NB){ var nbB=el('button','ops-link','Go to the new Bridge'); nbB.type
 /* One front page loads: the map, or bridge-home.js where the map is switched off or can't be fetched. Neither: the old Bridge. */
 (function(){ function get(src,ok,bad){ var s=document.createElement('script'); s.src=src; s.onload=function(){ if(window.NB&&!window.BRIDGE_HOME) bad(); }; s.onerror=bad; document.body.appendChild(s); }
   function old(){ if(window.BRIDGE_UI) BRIDGE_UI.old(); }
-  function prev(){ window.GX=false; document.body.classList.remove('gx'); get('bridge-home.js?v=20261230h',null,old); }
+  function prev(){ window.GX=false; document.body.classList.remove('gx'); get('bridge-home.js?v=20261230w',null,old); }
   if(!window.NB||!window.BRIDGE_UI) return;
-  if(window.GX) get('galaxies.js?v=20261230m',null,prev); else prev(); })();
+  if(window.GX) get('galaxies.js?v=20261230w',null,prev); else prev(); })();
 </script>
 </body>
 </html>

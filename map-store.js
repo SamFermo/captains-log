@@ -37,7 +37,7 @@ function open_(u,app){
   /* Today's row shows on the map as soon as the Bridge has it. */
   var live=function(d,id){var t=id==='health'&&B&&B.get();if(!t||!t.meters)return d;var r={};r[t.date]={m:t.meters};if(t.secs)r[t.date].t=ms(t.secs);if(t.push)r[t.date].pu=String(t.push);if(t.plank)r[t.date].pl=ms(t.plank);return Object.assign({},d,{rows:Object.assign({},d.rows,r)});};
   var view={
-    day:function(){var t=B&&B.get();return t?[{id:t.date,water:t.water,cider:t.cider,vits:t.vits,row:t.row,push:t.push>0||t.str,plank:t.plank>0||t.str,err:t.err}]:[];},
+    day:function(){var t=B&&B.get();return t?[{id:t.date,goal:t.goal,oz:t.oz,water:t.water,cider:t.cider,vits:t.vits,row:t.row,push:t.push>0||t.str,plank:t.plank>0||t.str,err:t.err}]:[];},
     universes:function(){return pub&&mine&&Object.keys(pub.universes||{}).map(function(id){var d=live(uni(id),id);return Object.assign({},d,{id:id,saved:pub.saved,items:(d.items||[]).map(function(i){var o=((mine||{}).items||{})[id+'_'+slug(i.id||i.k)];if(i.s==='done'){i=Object.assign({},i);delete i.was;return i;}   /* closed on the map itself, so there is nothing of Sam's to undo */
       return o&&o.s==='done'?Object.assign({},i,o):i;})});});},
     replies:function(){if(!mine)return null;var a=mine.replies||{},b=(pub&&pub.replies)||{};return Object.keys(a).map(function(id){return Object.assign({},a[id],b[id]||{},{id:id});});},

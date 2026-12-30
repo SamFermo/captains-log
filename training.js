@@ -41,12 +41,12 @@ function usualHold(){ var l=past().map(dayHold).filter(Boolean).slice(-8); retur
 var IC={shake:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10l-1.300 13H8.300zM6 8h12M9 8l1-4h4l1 4M12 4l2-3"/></svg>',
  cider:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4M10.500 2v5L7 11v9a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9l-3.500-4V2M7 14h10"/></svg>'};
 function left(){ var s=H.state(), a=[]; if(H.saveError()) return 'Not saved yet. Trying again.';
-  if(s.water<8) a.push(pl(8-s.water,'glass').replace('glasss','glasses')); if(!s.shake) a.push('shake'); if(!s.cider) a.push('cider');
+  var g=s.goal||8; if(s.water<g) a.push(pl(g-s.water,s.one||'glass').replace('glasss','glasses')); if(!s.shake) a.push('shake'); if(!s.cider) a.push('cider');
   return a.length?a.join(', ')+' to go':'All in, +'+H.W.intake; }
-function cupsHtml(){ var s=H.state();
-  return '<div class="four" role="group" aria-label="Water, shake and cider"><div class="w"><i style="transform:translateY('+(100-s.water/8*100)+'%)"><svg viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12V6q15-6 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V12z"/></svg></i></div>'+
-  '<button type="button" data-a="w-" aria-label="One glass fewer"'+(s.water?'':' disabled')+'><b>−</b></button>'+
-  '<button type="button" data-a="w+" aria-label="One more glass, '+s.water+' of 8 so far"><b>'+s.water+'<small>/8</small></b>'+(s.water<8?'+ water':'full')+'</button>'+
+function cupsHtml(){ var s=H.state(), g=s.goal||8, one=s.one||'glass';
+  return '<div class="four" role="group" aria-label="Water, shake and cider"><div class="w"><i style="transform:translateY('+(100-s.water/g*100)+'%)"><svg viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12V6q15-6 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V12z"/></svg></i></div>'+
+  '<button type="button" data-a="w-" aria-label="One '+one+' fewer"'+(s.water?'':' disabled')+'><b>−</b></button>'+
+  '<button type="button" data-a="w+" aria-label="One more '+one+', '+s.water+' of '+g+' so far"><b>'+s.water+'<small>/'+g+'</small></b>'+(s.water<g?(s.oz===40?'+ 40 oz':'+ water'):'full')+'</button>'+
   '<button type="button" class="sh" data-a="shake" aria-pressed="'+s.shake+'">'+IC.shake+(s.shake?'✓ ':'')+'Shake</button>'+
   '<button type="button" class="ci" data-a="cider" aria-pressed="'+s.cider+'">'+IC.cider+(s.cider?'✓ ':'')+'Cider</button></div>'+
   '<p class="mut lf"><span role="status">'+left()+'</span><button type="button" class="lk" data-a="recipe">Recipe</button></p>'; }
@@ -270,7 +270,7 @@ window.TRAINING={
   holding:function(){ return !!run; }, paint:paint,
   /* Water, shake, cider and push-ups can change here, on another device and on the iPhone widget at once. mine: what this
      page shows; base: what it and the shared copy last agreed on; now: the shared copy. Counts add up, a check follows the last tap. */
-  merge:function(mine,base,now){ var o={}, n=function(v){return +v||0;}; ['w','p'].forEach(function(k){ o[k]=Math.max(0,Math.min(k==='w'?8:999,n(now[k])+n(mine[k])-n(base[k]))); });
+  merge:function(mine,base,now,top){ var o={}, n=function(v){return +v||0;}; ['w','p'].forEach(function(k){ o[k]=Math.max(0,Math.min(k==='w'?top||8:999,n(now[k])+n(mine[k])-n(base[k]))); });
     ['c','s'].forEach(function(k){ o[k]=!!mine[k]!==!!base[k]?!!mine[k]:!!now[k]; }); return o; }
 };
 })();
