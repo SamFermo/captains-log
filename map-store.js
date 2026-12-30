@@ -30,7 +30,7 @@ window.MAP_TOTAL=total;
 function open_(u,app){
   var db=firebase.firestore(app),FV=firebase.firestore.FieldValue,MINE=db.collection('bridge_state').doc('_map'),MAP=db.collection('bridge_data').doc('map');
   var pub=null,mine=null,src={},streak=null,xp=null,sc=null,subs={},xpOff=null,xpFrom=null;
-  var B=null;try{B=parent!==window&&parent.BRIDGE_DAY||null;}catch(e){}
+  var B=null;try{B=(parent!==window?parent:window).BRIDGE_DAY||null;}catch(e){}   /* framed in the Bridge, or loaded by the Bridge itself (bridge-home.js) */
   var ms=function(s){return Math.floor(s/60)+':'+('0'+Math.round(s%60)).slice(-2);};
   /* A universe is stored as text, because Firestore refuses a list inside a list. */
   var uni=function(id){var d=pub.universes[id];try{return typeof d==='string'?JSON.parse(d):d;}catch(e){return{name:id,line:'This one did not load. The rest are fine.',items:[],ring:1,order:99};}};
@@ -108,7 +108,7 @@ function open_(u,app){
       update:function(v){return c==='universes'?Promise.reject(new Error('use settle')):put(c,id,v);}};}};
 }
 var ready=new Promise(function(res){
-  try{var app=firebase.initializeApp(CFG,'bridge');var was='';firebase.auth(app).onAuthStateChanged(function(u){
+  try{var app;try{app=firebase.app('bridge');}catch(e){app=firebase.initializeApp(CFG,'bridge');}var was='';firebase.auth(app).onAuthStateChanged(function(u){
     /* Signed out, or someone else signed in, after the map opened: start over, so nothing stays on a shared screen. */
     var me=(u&&u.uid)||'';if(was&&me!==was){document.documentElement.style.display='none';return location.reload();}was=me;
     if(!u||OK.indexOf((u.email||'').toLowerCase())<0)return res(null);

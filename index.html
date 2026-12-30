@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BRIDGE-BUILD: 2026-11-26-travel-workout
+<!-- BRIDGE-BUILD: 2026-12-29-new-bridge
 
      A build stamp, added 2026-08-06 because verifying a deploy was needlessly hard
      without one. The only way to tell the served file from the local one was to
@@ -32,7 +32,7 @@
      display=swap and every rule keeps a system fallback, so a slow cellular fetch costs
      a font swap, never a blank page. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Antonio:wght@400;600;700&family=Outfit:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
@@ -2590,9 +2590,19 @@ body.map-on #dock{display:none}body.map-on .wrap{padding-bottom:0}
 /* The rank name clipped on a phone before this change too (234px of name in 162px at
    390 wide). Scaled with the viewport so the full rank reads at 375 and 390. */
 .rh-name{font-size:clamp(19px,5.6vw,28px)}
+/* Sam's new front page (bridge-home.js). Only applies while body has .nb; without it the page is the old Bridge. */
+#nbHost{display:none}body.nb #nbHost{display:block}body.nb #app.hide ~ #nbHost{display:none}
+body.nb{background:#0b1322}
+body.nb #hbNav,body.nb #mapSeg,body.nb #arrive,body.nb #opsLink{display:none!important}
+body.nb .wrap{padding-bottom:110px}body.nb #dock{bottom:calc(env(safe-area-inset-bottom) + 76px)}
+@media(max-width:999px){body.nb.nb-home #app,body.nb.nb-own #app,body.nb.nb-home #dock{display:none}body.nb.map-on #hbHead{display:none}body.nb.map-on .wrap{padding-top:env(safe-area-inset-top);padding-bottom:0}}
+@media(min-width:1000px){body.nb #app{margin-left:520px}body.nb #detail{left:520px}body.nb #dock{left:520px}
+body.nb #mapView{margin:0 calc(50% - (100vw - 520px)/2)}body.nb.map-on #hbHead{display:none}body.nb.map-on .wrap{padding-top:0;padding-bottom:0}}
 </style>
 </head>
 <body>
+<script>/* The new front page (bridge-home.js, 2026-12-29). NB off = the Bridge exactly as it was before. */
+window.NB=true;try{if(localStorage.getItem('nbOff')==='1')window.NB=false;}catch(e){} if(window.NB) document.body.classList.add('nb','nb-home');</script>
 <div id="boot" aria-hidden="true"><span class="boot-mark">Bridge</span><span class="boot-sub mono">signing in</span></div>
 
 <div id="mesh"><i></i><i></i><i></i></div>
@@ -3332,6 +3342,7 @@ auth.onAuthStateChanged(function(u){
   user=u;$('#boot').classList.add('off');$('#gate').classList.remove('on');$('#app').classList.remove('hide');
   $('#hbNav').classList.remove('hide');
   famStart(u); mapShow();
+  if(window.BRIDGE_HOME) window.BRIDGE_HOME.start();
   armArrivalWatchdog();
   /* The bosun's call (family.js, 2026-11-15). Armed only here, on Sam's own landing; the
      household redirect above and the gate never arm it. It plays on the first tap. */
@@ -3395,13 +3406,14 @@ function hbSub(){
 }
 function famRender(anim){
   hbSub();
+  if(window.NB&&window.BRIDGE_HOME) window.BRIDGE_HOME.changed();
   if(!HUB) return;
   famSyncHome();
   paintSchoolPill();
   if(HB_TAB!=='bridge'){
     if(HUB.hold(anim)) return;
     if(HUB.status().denied) FAM_PANE.innerHTML='<div class="miss"><b>No access to the family tabs.</b> This account is not on the household list.</div>';
-    else HUB.paint(HB_TAB,anim);
+    else { HUB.paint(HB_TAB,anim); if(window.NB&&HB_TAB==='today') noMeals(); }
     /* Seen only once the live To-do list was actually painted (Odo, 2026-11-08). */
     if(HB_TAB==='todo' && HUB.todoShownLive()){ homeMarkSeen(); paintHomePill(); }
   }
@@ -3410,6 +3422,8 @@ function famRender(anim){
 /* 2026-11-08, phase 3: the house list and To-do are the same list (home_list/items), so the
    Bridge's pill and its clearing award now read the live copy the To-do tab already holds,
    and looking at To-do is what marks Amy's new items seen. */
+/* The meal plan is off Sam's page (Sam, 2026-12-29). Amy's page still shows it: this only hides the block here. */
+function noMeals(){ FAM_PANE.querySelectorAll('.sec').forEach(function(s){ if(/^Eating today/.test(s.textContent)){ if(s.nextSibling) s.nextSibling.remove(); s.remove(); } }); }
 function famSyncHome(){
   if(!HUB||!HUB.todoItems) return;
   var err=HUB.todoErr(), items=HUB.todoItems();
@@ -3461,26 +3475,28 @@ function homeNoteText(){
   return 'Clear your list for +'+Math.min(pay,room)+' on the Bridge. When Amy adds something new it counts again.';
 }
 /* MAP | LOG. The map loads once, only after Sam is signed in, and stays loaded behind the Log. */
-var BV='map';
+var BV=window.NB?'none':'map';   /* 'none' = neither, while the front page is up on a phone */
+var MAP_AT='';
+function navH(){ return window.NB&&window.BRIDGE_HOME?(window.innerWidth>=1000?0:window.BRIDGE_HOME.navH()):$('#hbNav').offsetHeight; }
 function mapShow(){
   var on=HB_TAB==='bridge', m=on&&BV==='map', f=$('#mapFrame');
-  $('#mapSeg').classList.toggle('hide',!on); $('#mapView').classList.toggle('hide',!m); $('#bridgeView').classList.toggle('hide',!on||m);
+  $('#mapSeg').classList.toggle('hide',!on); $('#mapView').classList.toggle('hide',!m); $('#bridgeView').classList.toggle('hide',!on||BV!=='log');
   document.body.classList.toggle('map-on',m);
   document.querySelectorAll('#mapSeg button').forEach(function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-v')===BV?'true':'false'); });
-  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html');
+  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261229a'+(MAP_AT?'#'+MAP_AT:''));
   mapFit();
 }
 /* The map fills whatever is left between its top edge and the tab bar, so the page itself never scrolls behind it. */
 function mapFit(){
   var f=$('#mapFrame'); if($('#mapView').classList.contains('hide')) return;
-  var top=f.getBoundingClientRect().top+window.scrollY, h=Math.max(360,Math.floor(window.innerHeight-top-$('#hbNav').offsetHeight));
+  var top=f.getBoundingClientRect().top+window.scrollY, h=Math.max(360,Math.floor(window.innerHeight-top-navH()));
   if(f.offsetHeight!==h) f.style.height=h+'px';
 }
 window.addEventListener('resize',mapFit);
 /* The header folds away on a phone once the arrival overlay is done, so watch the overlay, not a timer. */
 new MutationObserver(function(){ requestAnimationFrame(mapFit); }).observe($('#arrive'),{attributes:true,attributeFilter:['class']});
 document.querySelectorAll('#mapSeg button').forEach(function(b){ b.addEventListener('click',function(){ BV=b.getAttribute('data-v'); mapShow(); window.scrollTo(0,0); }); });
-window.addEventListener('message',function(e){ if(e.origin===location.origin && e.source===$('#mapFrame').contentWindow && e.data && /^(log|training)$/.test(e.data.map)){ BV='log'; mapShow(); window.scrollTo(0,0); var t=e.data.map==='training'&&$('#cardsLog [data-k=routine]'); if(t) t.click(); } });
+window.addEventListener('message',function(e){ if(e.origin===location.origin && e.source===$('#mapFrame').contentWindow && e.data && /^(log|training)$/.test(e.data.map)){ BV='log'; if(window.NB&&window.BRIDGE_HOME) window.BRIDGE_HOME.moved(e.data.map==='training'?'train':'log'); mapShow(); window.scrollTo(0,0); var t=e.data.map==='training'&&$('#cardsLog [data-k=routine]'); if(t) t.click(); } });
 function hbSetTab(t){
   HB_TAB=HB_TITLES[t]?t:'bridge';
   document.body.setAttribute('data-hb',HB_TAB);
@@ -3492,6 +3508,7 @@ function hbSetTab(t){
                                          : (fh.textContent='The family tabs did not load. family.js is missing from this deploy.');
   famRender(true);
   window.scrollTo(0,0);
+  if(window.NB&&window.BRIDGE_HOME) window.BRIDGE_HOME.moved(HB_TAB);
 }
 document.body.setAttribute('data-hb','bridge');
 document.querySelectorAll('#hbNav button').forEach(function(b){
@@ -7053,6 +7070,7 @@ function render(){
   $('#panelHost').innerHTML='';
   dock();
   maybeOpenOrders();
+  if(window.NB&&window.BRIDGE_HOME) window.BRIDGE_HOME.changed();
 }
 
 /* ══ THE MOSAIC ════════════════════════════════════════════════════════════
@@ -8098,6 +8116,7 @@ $('#ordPill').addEventListener('click',function(){ if(DATA) openDetail(OCARD,$('
 /* Once per Bridge day, after the first successful paint. The flag is persisted on
    the daily state doc by closeDetail, so a reload mid-morning does not replay it. */
 function maybeOpenOrders(){
+  if(window.NB) return;   /* the front page is the first thing now; Orders is one tap away under Restaurant */
   if(ordersAuto||!DATA||!user) return;
   if(state.ordersSeen===DATE) return;
   ordersAuto=true;
@@ -11221,7 +11240,23 @@ function capture(){
 $('#qpill').addEventListener('click',function(){ openDetail(QCARD,$('#qpill')); });
 /* capture() is unbound since 2026-09-03; the markup is gone. Kept for queueAdd's contract. */
 
+/* What bridge-home.js may use. Every view, save and score stays here, unchanged. */
+window.BRIDGE_UI={on:window.NB,user:function(){return user;},db:function(){return db;},data:function(){return DATA;},dataErr:function(){return !DATA&&loadAttempt>0&&!$('#heroStatus').classList.contains('hide');},hub:function(){return HUB;},inbox:inboxLive,
+  open:function(r){
+    if(r==='nanny'||r==='school'||r==='todo'||r==='info'||r==='today'){ hbSetTab(r); return; }
+    if(r==='house'){ hbSetTab('info'); var h=FAM_ROOT&&FAM_ROOT.querySelector('.hh-in'); if(h) h.click(); return; }
+    BV=r==='projects'?'map':(r==='log'||r==='train')?'log':(window.innerWidth>=1000?'map':'none');
+    hbSetTab('bridge'); $('#ebMark').textContent=BV==='log'?'Record':'Bridge';
+    if(r==='train'){ var t=$('#cardsLog [data-k=routine]'); if(t) t.click(); } },
+  map:function(id){ var f=$('#mapFrame'); if(!/^[a-z0-9-]{1,40}$/.test(id)) return; MAP_AT=id;
+    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261229a#'+id); }catch(e){} },
+  orders:function(){ if(DATA) openDetail(OCARD,null); },
+  /* The new page could not start: put the old Bridge back, whole. */
+  old:function(){ window.NB=false; window.BRIDGE_HOME=null; document.body.classList.remove('nb','nb-home','nb-own'); BV='map'; if(user) hbSetTab('bridge'); }};
+if(!window.NB){ var nbB=el('button','ops-link','Go to the new Bridge'); nbB.type='button'; nbB.addEventListener('click',function(){ try{localStorage.removeItem('nbOff');}catch(e){} location.reload(); }); nbB.style.cssText='display:block;width:100%;min-height:44px;margin:8px 0 0'; $('#mapSeg').parentNode.insertBefore(nbB,$('#mapSeg')); }
 })();
 </script>
+<script src="bridge-home.js?v=20261229a" onerror="if(window.BRIDGE_UI) BRIDGE_UI.old()"></script>
+<script>if(window.NB&&!window.BRIDGE_HOME&&window.BRIDGE_UI) BRIDGE_UI.old();</script>
 </body>
 </html>
