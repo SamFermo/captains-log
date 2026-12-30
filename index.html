@@ -41,6 +41,7 @@
      and Amy's can never drift. Defer-free on purpose: it only defines FamilyHub, it runs
      nothing, and the app script checks for it rather than assuming it, so a missing file
      costs the family tabs and never the Bridge. -->
+<script src="training.js?v=20261229a"></script>
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
@@ -3282,6 +3283,7 @@ function todayKey(){
 var bridgeApp=firebase.initializeApp(window.FIREBASE_CONFIG,'bridge');
 var auth=bridgeApp.auth();
 db=bridgeApp.firestore();
+if(window.TRAINING) setTimeout(function(){ TRAINING.init(trnHost()); },0);
 // LOCAL persistence keeps the session in IndexedDB across reloads and app restarts, so a
 // recognised device never re-prompts. Set before any sign-in call so the very first session
 // is stored too.
@@ -3843,6 +3845,7 @@ function load(){
        rank reads a total that only exists after the ledger write. */
     if(DATA){ checkWake(); saveLedger(); paintReactor(); checkPromotion(); checkJackpot(); checkWeekly(); }
     if(DATA && PEL_NEW){ PEL_NEW=false; saveState(); }   // persist a Peloton row adopted at load (2026-12-14)
+    if(DATA) TRN_LINK.start();
     btn.classList.remove('spin');
     }
   }).catch(function(e){
@@ -3977,7 +3980,7 @@ function saveState(){
        next to a row that says "Complete · +3". */
     saveLedger(); paintReactor(); checkPromotion();
   },600);
-  dock(); if(window.BRIDGE_DAY) BRIDGE_DAY.tell();
+  dock(); if(window.BRIDGE_DAY) BRIDGE_DAY.tell(); TRN_LINK.kick();
   // Live, while the sheet is still open over the top: the node value and the XP
   // arc move as he ticks, so closing the sheet confirms what he already saw. This
   // pass is still worth making: the arc comes from questSet(), which is current
@@ -4304,7 +4307,7 @@ var TRN_FX=(function(){
     }catch(e){}
   }
   return {
-    prime:ctx, soundOn:soundOn,
+    prime:ctx, tick:tick, soundOn:soundOn,
     setSound:function(on){ try{ localStorage.setItem('bridge_trn_sound',on?'on':'off'); }catch(e){} },
     station:function(){ notes('sine',[659.25,880],55,20); tick(); },
     drill:function(){ notes('triangle',[440,554.37,659.25],65,25); tick(); setTimeout(tick,50); },
@@ -4323,543 +4326,120 @@ function drillOpenTxt(){
   if(!d.row) o.push('row'); if(!d.pu) o.push('push-ups'); if(!d.pk) o.push('plank');
   return o.length ? o.join(', ')+' still open' : 'drill complete';
 }
-function workoutRow(){
-  var rs=rowSlot(), ss=strengthSlot();
-  var box=el('div','trn');
-  var MOTION=!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function fmtM(n){ return (+n||0).toLocaleString('en-US'); }
-  function fmtT(sec){ sec=Math.max(0,Math.round(+sec||0)); var m=Math.floor(sec/60), s=sec%60; return m+':'+(s<10?'0':'')+s; }
-  function parseT(str){ var d=String(str||'').replace(/[^0-9]/g,''); if(!d) return 0;
-    if(d.length<=2) return parseInt(d,10)*60;   // "20" is twenty minutes on the row
-    var s=parseInt(d.slice(-2),10), m=parseInt(d.slice(0,-2),10);
-    if(s>59) s=59; return m*60+s; }
-  function spTxt(sec){ if(sec==null) return '–'; var a=Math.floor(sec/60), b=sec-a*60; return a+':'+(b<10?'0':'')+b.toFixed(1); }
-  /* Fail closed across 4am (Odo's review, two passes): no Training write unless BOTH the page
-     day and the loaded state are today's. load() moves DATE at once but state only when its
-     reads succeed, so a second tap during a slow reload is refused too, and a failed reload
-     keeps refusing until one succeeds. */
-  function stale(){
-    var t=todayKey();
-    if(DATE===t && window.TRN_STATE_DATE===t) return false;
-    try{ clearTimeout(saveTimer); }catch(e){}
-    if(!window.TRN_RELOADING){ window.TRN_RELOADING=true; setTimeout(function(){ window.TRN_RELOADING=false; },8000); try{ load(); }catch(e){} }
-    return true;
-  }
-  function flush(){ saveLedger(); checkPRs(); paintReactor(); checkPromotion(); }
-  function btn(cls,txt,aria){ var b=el('button',cls); b.type='button'; b.textContent=txt; if(aria) b.setAttribute('aria-label',aria); return b; }
-
-  /* WAKE rides at the top only inside its window, or once it has been answered today. */
-  (function(){
-    var n=laNow(), m=n.getHours()*60+n.getMinutes();
-    var live=DATE===todayKey() && m>=240 && m<390;
-    if(live || AWARDS['up:'+DATE] || AWARDS['upx:'+DATE]){ var wb=wakeBlock(); wb.classList.add('trn-wake'); box.appendChild(wb); }
-  })();
-
-  /* ── TODAY'S DRILL ── */
-  var drill=el('section','trn-drill');
-  var dHead=el('div','trn-dhead');
-  var dTitle=el('span','trn-dtitle','TODAY’S DRILL');
-  var dCount=el('span','trn-dcount');
-  var sndB=btn('trn-snd','','Sound');
-  sndB.addEventListener('click',function(){ var on=!TRN_FX.soundOn(); TRN_FX.setSound(on); if(on){ TRN_FX.prime(); TRN_FX.station(); } paintSnd(); });
-  function paintSnd(){ var on=TRN_FX.soundOn(); sndB.textContent=on?'SOUND ON':'SOUND OFF'; sndB.setAttribute('aria-pressed',on?'true':'false'); }
-  dHead.appendChild(dTitle); dHead.appendChild(dCount); dHead.appendChild(sndB);
-  drill.appendChild(dHead);
-  var lamps=el('div','trn-lamps');
-  var L={row:el('div','trn-lamp'), pu:el('div','trn-lamp'), pk:el('div','trn-lamp')};
-  lamps.appendChild(L.row); lamps.appendChild(L.pu); lamps.appendChild(L.pk);
-  drill.appendChild(lamps);
-  var dNote=el('div','trn-cap trn-dnote');
-  drill.appendChild(dNote);
-  box.appendChild(drill);
-
-  /* ── ROW STATION ── */
-  var rowP=el('section','trn-pn');
-  var rHead=el('div','trn-phead'); var rTitle=el('span','trn-ptitle','ROW'); var rStat=el('span','trn-cap');
-  rHead.appendChild(rTitle); rHead.appendChild(rStat); rowP.appendChild(rHead);
-  var rGroup=el('div','trn-fields');
-  function field(label,aria,max){
-    var w=el('label','trn-in'); w.appendChild(el('span','trn-tl',label));
-    var i=el('input'); i.type='tel'; i.inputMode='numeric'; i.setAttribute('aria-label',aria); i.autocomplete='off';
-    i.addEventListener('input',function(){ i.value=i.value.replace(/[^0-9]/g,'').slice(0,max); });
-    w.appendChild(i); rGroup.appendChild(w); return i;
-  }
-  var iM=field('METERS','Meters rowed',6), iT=field('TIME','Row time, minutes then seconds, digits only',5), iS=field('STROKES','Strokes',5);
-  iT.placeholder='mmss';
-  rowP.appendChild(rGroup);
-  var rRead=el('div','trn-read');
-  rowP.appendChild(rRead);
-  var rSplit=el('div','trn-cap trn-split');
-  rowP.appendChild(rSplit);
-  var rHint=el('div','trn-cap trn-hint');
-  rowP.appendChild(rHint);
-  var rActs=el('div','trn-acts');
-  var bLog=btn('trn-pri','Log row'), bEdit=btn('trn-quiet','Edit numbers'), bUndoRow=btn('trn-quiet','Undo log');
-  var bSub=btn('trn-sec','No rower: travel workout','No rower today: log a travel workout in place of the row');
-  rActs.appendChild(bLog); rActs.appendChild(bEdit); rActs.appendChild(bUndoRow); rActs.appendChild(bSub);
-  rowP.appendChild(rActs);
-  box.appendChild(rowP);
-  var editing=false;
-  function rowUndone(){ return window.TRN_ROW_UNDONE===DATE; }
-  function fillRow(){
-    iM.value=state.meters>0?String(state.meters):'';
-    iT.value=state.rowSecs>0?fmtT(state.rowSecs).replace(':',''):'';
-    iS.value=state.strokes>0?String(state.strokes):'';
-  }
-  fillRow();
-  /* DRAFTS, Odo's review 2026-11-08: typing writes only a per-device draft. The row's
-     numbers reach state, the ledger and scoring on commit (focus leaves the three fields),
-     so a half-typed 20 never counts toward the week. The draft survives leaving the sheet. */
-  var DKEY='bridge_trn_draft';
-  function draftVals(){ return {m:Math.max(0,parseInt(iM.value,10)||0), t:parseT(iT.value), k:Math.max(0,parseInt(iS.value,10)||0)}; }
-  function saveDraft(){ try{ localStorage.setItem(DKEY,JSON.stringify({date:DATE,m:iM.value,t:iT.value,k:iS.value})); }catch(e){} }
-  function clearDraft(){ try{ localStorage.removeItem(DKEY); }catch(e){} }
-  (function(){ try{ var dr=JSON.parse(localStorage.getItem(DKEY)||'null');
-    if(dr&&dr.date===DATE){ iM.value=dr.m||''; iT.value=dr.t||''; iS.value=dr.k||''; if(state.workout) editing=true; }
-    else if(dr) clearDraft(); }catch(e){} })();
-  function takeDraft(){ var v=draftVals(); state.meters=v.m; state.rowSecs=v.t; state.strokes=v.k; clearDraft(); }
-  [iM,iT,iS].forEach(function(i){
-    i.addEventListener('input',function(){
-      if(stale()) return;
-      saveDraft(); paintSplit();
-    });
-    i.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); i.blur(); } });
-  });
-  rGroup.addEventListener('focusout',function(){
-    setTimeout(function(){
-      if(rGroup.contains(document.activeElement)) return;
-      commitRow();
-    },0);
-  });
-  function commitRow(){
-    if(stale()) return;
-    takeDraft();
-    var complete=(state.meters||0)>0 && (state.rowSecs||0)>0;
-    if(complete && !state.workout && !rowUndone()){ state.workout=true; }
-    if(complete) state.rowSub=false;   // a real row supersedes a travel workout
-    if(state.workout && !complete && !state.rowSub) state.workout=false;   // a cleared field un-logs; nothing half-scored
-    if(complete) editing=false;
-    /* State and scoring commit now; the panel swaps fields for readouts a beat later, so
-       a tap on something below (which is what took focus away) lands where it was aimed. */
-    saveState(); flush();
-    clearTimeout(swapT);
-    swapT=setTimeout(function(){ if(rGroup.contains(document.activeElement)) return; paint(); },450);
-  }
-  var swapT=null;
-  /* Back into a field during that beat: cancel the swap and stay in the fields. */
-  rGroup.addEventListener('focusin',function(){ clearTimeout(swapT); if(state.workout) editing=true; });
-  bLog.addEventListener('click',function(){
-    if(stale()) return;
-    takeDraft();
-    if(!((state.meters||0)>0 && (state.rowSecs||0)>0)) return;
-    window.TRN_ROW_UNDONE=null; state.workout=true; state.rowSub=false; editing=false;
-    saveState(); flush(); paint();
-  });
-  bSub.addEventListener('click',function(){
-    if(stale()||state.workout) return;
-    window.TRN_ROW_UNDONE=null; state.workout=true; state.rowSub=true; editing=false;
-    saveState(); flush(); paint();
-  });
-  bEdit.addEventListener('click',function(){ editing=true; fillRow(); paint(); try{ iM.focus(); }catch(e){} });
-  bUndoRow.addEventListener('click',function(){
-    if(stale()||!state.workout) return;
-    state.workout=false; state.rowSub=false; window.TRN_ROW_UNDONE=DATE; editing=false;
-    TRN_FX.undo(); saveState(); flush(); paint();
-  });
-  function paintSplit(){
-    var v=rGroup.style.display==='none'?{m:state.meters||0,t:state.rowSecs||0,k:state.strokes||0}:draftVals();
-    var m=v.m, t=v.t, k=v.k, bits=[];
-    if(m>0&&t>0) bits.push('<b>'+spTxt(t*500/m)+'</b> /500m');
-    if(k>0&&t>0) bits.push('<b>'+(k*60/t).toFixed(1)+'</b> spm');
-    if(k>0&&m>0) bits.push('<b>'+(m/k).toFixed(1)+'</b> m/stroke');
-    rSplit.innerHTML=bits.join('<span class="trn-dot">·</span>');
-    rSplit.style.display=bits.length?'':'none';
-  }
-
-  /* ── PUSH-UP STATION ── */
-  var puP=el('section','trn-pn');
-  var pHead=el('div','trn-phead'); pHead.appendChild(el('span','trn-ptitle','PUSH-UPS')); var pRec=el('span','trn-cap'); pHead.appendChild(pRec); puP.appendChild(pHead);
-  var pBig=el('div','trn-bigline'); var pNum=el('span','trn-big'); var pSub=el('span','trn-cap'); pBig.appendChild(pNum); pBig.appendChild(pSub); puP.appendChild(pBig);
-  var pBtns=el('div','trn-grid3');
-  var b10=btn('trn-pri','+10','Add 10 push-ups'), b20=btn('trn-pri','+20','Add 20 push-ups'), bOther=btn('trn-sec','Other','Type a set');
-  pBtns.appendChild(b10); pBtns.appendChild(b20); pBtns.appendChild(bOther); puP.appendChild(pBtns);
-  var pOther=el('div','trn-other');
-  var pIn=el('input'); pIn.type='tel'; pIn.inputMode='numeric'; pIn.setAttribute('aria-label','Push-ups in this set'); pIn.placeholder='reps'; pIn.enterKeyHint='done';
-  pIn.addEventListener('input',function(){ pIn.value=pIn.value.replace(/[^0-9]/g,'').slice(0,4); });
-  var pAdd=btn('trn-pri','Add','Add this set');
-  pOther.appendChild(pIn); pOther.appendChild(pAdd); puP.appendChild(pOther);
-  var pActs=el('div','trn-acts'); var bUndoPu=btn('trn-quiet','Undo last set'); pActs.appendChild(bUndoPu); puP.appendChild(pActs);
-  box.appendChild(puP);
-  var otherOpen=false;
-  function addPu(n){
-    if(stale()) return;
-    n=Math.max(0,parseInt(n,10)||0); if(!n) return;
-    state.pushups=(state.pushups||0)+n;
-    window.PU_LAST={n:n,date:DATE};
-    var s=window.PU_SETS&&window.PU_SETS.date===DATE?window.PU_SETS:{date:DATE,list:[]};
-    s.list.push(n); window.PU_SETS=s;
-    saveState(); flush(); paint();
-  }
-  b10.addEventListener('click',function(){ TRN_FX.prime(); addPu(10); });
-  b20.addEventListener('click',function(){ TRN_FX.prime(); addPu(20); });
-  bOther.addEventListener('click',function(){ otherOpen=!otherOpen; paint(); if(otherOpen) try{ pIn.focus(); }catch(e){} });
-  function commitOther(){ TRN_FX.prime(); var v=pIn.value; pIn.value=''; otherOpen=false; try{ pIn.blur(); }catch(e){} addPu(v); paint(); }
-  pAdd.addEventListener('click',commitOther);
-  pIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); commitOther(); } });
-  bUndoPu.addEventListener('click',function(){
-    var Lp=window.PU_LAST; if(stale()||!Lp||Lp.date!==DATE) return;
-    state.pushups=Math.max(0,(state.pushups||0)-Lp.n);
-    window.PU_LAST=null;
-    if(window.PU_SETS&&window.PU_SETS.date===DATE) window.PU_SETS.list.pop();
-    TRN_FX.undo(); saveState(); flush(); paint();
-  });
-
-  /* ── PLANK STATION ── */
-  var pkP=el('section','trn-pn');
-  var kHead=el('div','trn-phead'); kHead.appendChild(el('span','trn-ptitle','PLANK')); var kBest=el('span','trn-cap'); kHead.appendChild(kBest); pkP.appendChild(kHead);
-  var kRow=el('div','trn-bigline trn-kline');
-  var kNum=el('span','trn-big'); var kSub=el('span','trn-cap');
-  var kL=el('div','trn-bigline'); kL.appendChild(kNum); kL.appendChild(kSub);
-  var bStart=btn('trn-pri trn-start','Start','Start plank timer');
-  kRow.appendChild(kL); kRow.appendChild(bStart); pkP.appendChild(kRow);
-  var kFix=el('div','trn-other');
-  var kIn=el('input'); kIn.type='tel'; kIn.inputMode='numeric'; kIn.setAttribute('aria-label','Plank held today, minutes then seconds, digits only'); kIn.placeholder='m ss';
-  kIn.addEventListener('input',function(){ kIn.value=kIn.value.replace(/[^0-9]/g,'').slice(0,4); });
-  var kSave=btn('trn-pri','Save','Save plank time');
-  kFix.appendChild(kIn); kFix.appendChild(kSave); pkP.appendChild(kFix);
-  var kActs=el('div','trn-acts'); var bUndoPk=btn('trn-quiet','Undo last hold'), bFixPk=btn('trn-quiet','Fix time');
-  kActs.appendChild(bUndoPk); kActs.appendChild(bFixPk); pkP.appendChild(kActs);
-  box.appendChild(pkP);
-  var fixOpen=false;
-  bFixPk.addEventListener('click',function(){ fixOpen=!fixOpen; kIn.value=state.plankSecs>0?fmtT(state.plankSecs).replace(':',''):''; paint(); if(fixOpen) try{ kIn.focus(); }catch(e){} });
-  function saveFix(){
-    if(stale()) return;
-    var d=String(kIn.value||'').replace(/[^0-9]/g,'');
-    /* Two digits or fewer are SECONDS here, a plank is short: 45 is 0:45, 130 is 1:30. */
-    state.plankSecs=!d?0:(d.length<=2?parseInt(d,10):parseT(d));
-    window.PLANK_LAST=null; fixOpen=false; try{ kIn.blur(); }catch(e){}
-    saveState(); flush(); paint();
-  }
-  kSave.addEventListener('click',saveFix);
-  kIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); saveFix(); } });
-  bUndoPk.addEventListener('click',function(){
-    var Lk=window.PLANK_LAST; if(stale()||!Lk||Lk.date!==DATE) return;
-    state.plankSecs=Math.max(0,(state.plankSecs||0)-Lk.secs);
-    window.PLANK_LAST=null; TRN_FX.undo(); saveState(); flush(); paint();
-  });
-  function plankBest(){
-    var b=0; (ledger.days||[]).forEach(function(x){ if(x&&x.d!==DATE&&(+x.pk||0)>b) b=+x.pk; });
-    return Math.max(b,state.plankSecs||0);
-  }
-
-  /* The hold. One overlay on <body>, rebuilt with the card. Same storage key, lead-in,
-     minimum and exit second as the 2026-11-05 stopwatch, so a hold already running
-     when this ships resumes. */
-  var LEAD=3, MIN_HOLD=3, EXIT=1, LONG=300, KEY='bridge_plank_run';
-  function store(r){ try{ if(r) localStorage.setItem(KEY,JSON.stringify(r)); else localStorage.removeItem(KEY); }catch(e){} }
-  if(!window.PLANK_RUN){
-    try{ var sv=JSON.parse(localStorage.getItem(KEY)||'null');
-      if(sv&&sv.date===DATE&&+sv.t0>0) window.PLANK_RUN=sv; else if(sv) store(null);
-    }catch(e){}
-  }
-  if(window.PLANK_RUN&&window.PLANK_RUN.date!==DATE){ window.PLANK_RUN=null; store(null); }
-  if(window.TRN_OVL&&window.TRN_OVL.parentNode) window.TRN_OVL.parentNode.removeChild(window.TRN_OVL);
-  var ovl=el('div','trn-ovl'); ovl.setAttribute('role','dialog'); ovl.setAttribute('aria-label','Plank timer');
-  var oBand=el('div','trn-oband','<span>PLANK</span>');
-  var oMid=el('div','trn-omid');
-  var oClock=el('div','trn-oclock'); var oSub=el('div','trn-tl trn-osub');
-  var oBar=el('div','trn-obar','<i></i>');
-  oMid.appendChild(oClock); oMid.appendChild(oSub); oMid.appendChild(oBar);
-  var oStop=btn('trn-ostop','STOP');
-  var oAsk=el('div','trn-oask');
-  var oKeep=btn('trn-pri','Keep it'), oDrop=btn('trn-sec','Discard');
-  oAsk.appendChild(oKeep); oAsk.appendChild(oDrop);
-  var oHint=el('div','trn-cap trn-ohint','Tap anywhere to stop.');
-  ovl.appendChild(oBand); ovl.appendChild(oMid); ovl.appendChild(oStop); ovl.appendChild(oAsk); ovl.appendChild(oHint);
-  document.body.appendChild(ovl); window.TRN_OVL=ovl;
-  var pending=null;   // a long hold waiting on Keep / Discard
-  function wake(on){
-    try{
-      if(on){ if(navigator.wakeLock&&!window.PLANK_WL) navigator.wakeLock.request('screen').then(function(l){window.PLANK_WL=l;}).catch(function(){}); }
-      else if(window.PLANK_WL){ window.PLANK_WL.release().catch(function(){}); window.PLANK_WL=null; }
-    }catch(e){}
-  }
-  function tickTimer(){ clearInterval(window.PLANK_TICK); window.PLANK_TICK=window.PLANK_RUN?setInterval(paintOvl,250):null; }
-  function paintOvl(){
-    var r=window.PLANK_RUN, now=Date.now();
-    if(!r&&!pending){ ovl.className='trn-ovl'; document.documentElement.classList.remove('trn-lock'); return; }
-    document.documentElement.classList.add('trn-lock');
-    var best=plankBest();
-    if(pending){
-      ovl.className='trn-ovl on ask';
-      oBand.firstChild.textContent='PLANK · CHECK';
-      oClock.textContent=fmtT(pending);
-      oSub.textContent='THAT IS LONGER THAN 5 MINUTES. KEEP IT?';
-      return;
-    }
-    var lead=now<r.t0;
-    ovl.className='trn-ovl on'+(lead?' lead':'');
-    if(lead){
-      oBand.firstChild.textContent='PLANK · GET SET';
-      oClock.textContent=String(Math.ceil((r.t0-now)/1000));
-      oSub.textContent='TAP TO CANCEL';
-      oStop.textContent='CANCEL';
-      oBar.firstChild.style.width='0%';
-    } else {
-      var secs=Math.floor((now-r.t0)/1000);
-      oBand.firstChild.textContent='PLANK · HOLDING';
-      oClock.textContent=fmtT(secs);
-      oSub.textContent=best>0?(secs<best?'BEST '+fmtT(best)+' · '+(best-secs)+' S TO TIE':'PAST YOUR BEST'):'FIRST HOLD';
-      oStop.textContent='STOP';
-      oBar.firstChild.style.width=(best>0?Math.min(100,secs/best*100):0).toFixed(1)+'%';
-      if(!r.went){ r.went=true; TRN_FX.station(); }
-    }
-  }
-  bStart.addEventListener('click',function(){
-    if(stale()||window.PLANK_RUN) return;
-    TRN_FX.prime();
-    window.PLANK_RUN={t0:Date.now()+LEAD*1000,date:DATE};
-    store(window.PLANK_RUN); window.PLANK_LAST=null;
-    wake(true); paintOvl(); tickTimer();
-  });
-  function addHold(secs){
-    state.plankSecs=(state.plankSecs||0)+secs;
-    window.PLANK_LAST={secs:secs,date:DATE};
-    saveState(); flush(); paint();
-  }
-  /* ONE handler for the whole surface, so a tap on the Stop button cannot fire twice. */
-  ovl.addEventListener('click',function(e){
-    if(pending){
-      if(e.target===oKeep){ var s=pending; pending=null; paintOvl(); if(!stale()) addHold(s); }
-      else if(e.target===oDrop){ pending=null; paintOvl(); paint(); }
-      return;
-    }
-    var r=window.PLANK_RUN; if(!r) return;
-    var secs=Math.floor((Date.now()-r.t0)/1000)-EXIT;
-    window.PLANK_RUN=null; store(null); wake(false); tickTimer();
-    if(r.date!==todayKey()){ paintOvl(); stale(); return; }   // a hold that crossed 4am is not logged into a new day silently
-    if(secs<MIN_HOLD){ paintOvl(); return; }                  // get-set cancel, or a mis-tap
-    if(secs>LONG){ pending=secs; paintOvl(); return; }
-    paintOvl(); addHold(secs);
-  });
-  if(!window.PLANK_VIS){
-    window.PLANK_VIS=true;
-    document.addEventListener('visibilitychange',function(){
-      if(document.visibilityState==='visible'&&window.PLANK_RUN){ window.PLANK_WL=null;
-        try{ navigator.wakeLock&&navigator.wakeLock.request('screen').then(function(l){window.PLANK_WL=l;}).catch(function(){}); }catch(e){} }
-    });
-  }
-
-  /* The paused strength SESSION tick (STRENGTH_PAUSED). Kept, so un-pausing brings it back. */
-  var sessRow=null;
-  if(ss){
-    sessRow=el('label','trn-sess');
-    var sck=el('input'); sck.type='checkbox'; sck.checked=!!state.str;
-    sck.addEventListener('change',function(){ if(stale()) return; state.str=sck.checked; saveState(); flush(); paint(); });
-    sessRow.appendChild(sck); sessRow.appendChild(el('span','',esc(ss.title||'Strength')+(ss.mins?' · '+ss.mins+' min':'')));
-    box.appendChild(sessRow);
-  }
-
-  /* ── THIS WEEK ── */
-  var wk=el('section','trn-sec2');
-  wk.appendChild(el('div','trn-band trn-blue','<span>THIS WEEK</span>'));
-  var seg=el('div','trn-seg'); seg.setAttribute('role','tablist');
-  var VIEWS=[['row','Row'],['pu','Push-ups'],['pk','Plank']], segB={};
-  VIEWS.forEach(function(v){ var b=btn('',v[1]); b.setAttribute('role','tab'); b.addEventListener('click',function(){ setView(v[0]); }); segB[v[0]]=b; seg.appendChild(b); });
-  wk.appendChild(seg);
-  var chart=el('div','trn-chart'); wk.appendChild(chart);
-  var reads=el('div','trn-reads'); wk.appendChild(reads);
-  var mBar=el('div','trn-mbar','<i></i>'); wk.appendChild(mBar);
-  var wLine=el('div','trn-cap'); wk.appendChild(wLine);
-  var recs=el('div','trn-recs'); wk.appendChild(recs);
-  box.appendChild(wk);
-  var view='row'; try{ var sv2=localStorage.getItem('bridge_trn_view'); if(sv2==='pu'||sv2==='pk') view=sv2; }catch(e){}
-  function setView(v){ view=v; try{ localStorage.setItem('bridge_trn_view',v); }catch(e){} paintWeek(); }
-
-  /* ── MORE ── */
-  var more=el('section','trn-sec2');
-  more.appendChild(el('div','trn-band trn-blue','<span>MORE</span>'));
-  window.TRN_OPEN=window.TRN_OPEN||{};
-  function drawer(key,title){
-    var d=el('details','trn-dr'); if(window.TRN_OPEN[key]) d.open=true;
-    d.addEventListener('toggle',function(){ window.TRN_OPEN[key]=d.open; });
-    var s=el('summary'); s.appendChild(el('i'));
-    var t=el('span','trn-drt'); t.appendChild(el('b','',title)); var sub=el('span','trn-cap'); t.appendChild(sub);
-    s.appendChild(t); s.appendChild(el('span','trn-chev','›'));
-    d.appendChild(s); var body=el('div','trn-drb'); d.appendChild(body);
-    more.appendChild(d); return {d:d, sub:sub, body:body};
-  }
-  var dRt=drawer('rt','Morning routine');
-  var rtHost=el('div','trn-routine-host'); dRt.body.appendChild(rtHost);
-  var dCl=drawer('cl','Optional classes');
-  var sb=strengthBlock(function(){ paint(); }); var rb=rowClassBlock(); var rr=rowRotationBlock();
-  if(rr) dCl.body.appendChild(rr);
-  if(sb) dCl.body.appendChild(sb);
-  if(rb){ rb.addEventListener('click',function(){ setTimeout(paint,0); }); dCl.body.appendChild(rb); }
-  if(!sb&&!rb){
-    dCl.body.appendChild(el('div','trn-cap trn-pad', WORF_ERR
-      ? 'Worf’s class list did not load ('+esc(String(WORF_ERR))+'). Pull to refresh, or check the Monday task.'
-      : 'No classes picked for this week yet. Worf picks them on Monday.'));
-  }
-  var dAll=drawer('all','All-time');
-  var allBody=el('div','trn-pad'); dAll.body.appendChild(allBody);
-  box.appendChild(more);
-
-  /* ── PAINT ── */
-  window.TRN_PREV=(window.TRN_PREV&&window.TRN_PREV.date===DATE)?window.TRN_PREV:null;
-  function lamp(elm,label,done,val){
-    elm.className='trn-lamp'+(done?' on':'');
-    elm.innerHTML='<b>'+label+'</b><span>'+(done?'<span class="trn-ck" aria-hidden="true">✓</span> '+esc(val):'Open')+'</span>';
-  }
-  function pop(elm){ if(!MOTION) return; elm.classList.remove('pop'); void elm.offsetWidth; elm.classList.add('pop'); }
-  function paint(){
-    var d=drillDone(), m=state.meters||0, t=state.rowSecs||0;
-    lamp(L.row,'ROW',d.row,state.rowSub?(pelClassRow(DATE)?'CLASS':'TRAVEL'):fmtM(m)+'m');
-    var sc=pelStrength(DATE);
-    lamp(L.pu,'PUSH-UPS',d.pu,(sc&&!state.pushups)?'CLASS':String(state.pushups||0));
-    lamp(L.pk,'PLANK',d.pk,(sc&&!state.plankSecs)?'CLASS':fmtT(state.plankSecs||0));
-    dCount.textContent=d.n+' / 3';
-    drill.className='trn-drill'+(d.n===3?' done':'');
-    dTitle.textContent=d.n===3?'DRILL COMPLETE':'TODAY’S DRILL';
-    var prs=[];
-    if(AWARDS['pr:sp:'+DATE]) prs.push('split record +'+W.prSplit);
-    if(AWARDS['pr:m:'+DATE]) prs.push('distance record +'+W.prDist);
-    if(AWARDS['pr:pu:'+DATE]) prs.push('push-up record +'+W.prPush);
-    var earned=rowXp()+strengthXp(), streak=trainingStreak(), bits=[];
-    bits.push(d.n===3?'All three logged':drillOpenTxt().replace(/^./,function(c){return c.toUpperCase();}));
-    if(d.row&&earned) bits.push('+'+earned); else if(!d.row&&rs) bits.push('the row pays +'+W.workout);
-    if(sc) bits.push(sc.map(function(x){ return x.cls; }).join(', '));
-    if(streak) bits.push(streak+'-day row streak');
-    dNote.textContent=bits.concat(prs).join(' · ');
-    /* Feedback on the transition, never on a repaint or a reload. */
-    var prev=window.TRN_PREV;
-    if(prev){
-      var fresh=[]; if(d.row&&!prev.row) fresh.push(L.row); if(d.pu&&!prev.pu) fresh.push(L.pu); if(d.pk&&!prev.pk) fresh.push(L.pk);
-      fresh.forEach(pop);
-      if(d.n===3&&prev.n<3){ TRN_FX.drill(); if(MOTION){ drill.classList.remove('flash'); void drill.offsetWidth; drill.classList.add('flash'); } }
-      else if(fresh.length) TRN_FX.station();
-    }
-    window.TRN_PREV={date:DATE,row:d.row,pu:d.pu,pk:d.pk,n:d.n};
-    paintSnd();
-
-    /* row */
-    var showRead=state.workout&&!editing;
-    rGroup.style.display=showRead?'none':'';
-    rRead.style.display=showRead?'':'none';
-    if(showRead && state.rowSub){
-      rRead.innerHTML='<div><span class="trn-tl">'+(pelClassRow(DATE)?'STRENGTH CLASS':'TRAVEL WORKOUT')+'</span><b>Stood in for the row</b></div>';
-    } else if(showRead){
-      rRead.innerHTML='<div><span class="trn-tl">METERS</span><b>'+fmtM(m)+'</b></div><div><span class="trn-tl">TIME</span><b>'+fmtT(t)+'</b></div><div><span class="trn-tl">STROKES</span><b>'+(state.strokes>0?state.strokes:'–')+'</b></div>'+pelLine();
-    }
-    rowP.className='trn-pn'+(state.workout?' logged':'');
-    rStat.textContent=state.workout?(state.rowSub?(pelClassRow(DATE)?'STRENGTH CLASS':'TRAVEL WORKOUT'):'LOGGED')+(rowXp()?' · +'+rowXp():''):(lastRowTxt()||'');
-    var complete=m>0&&t>0;
-    bLog.style.display=(!state.workout&&complete&&rowUndone())?'':'none';
-    bEdit.style.display=(showRead&&!state.rowSub)?'':'none';
-    bSub.style.display=state.workout?'none':'';
-    bUndoRow.style.display=state.workout?'':'none';
-    rHint.style.display=state.workout?'none':'';
-    rHint.textContent=rowUndone()?'Undone. Tap Log row when it is right.':'Logs itself once meters and time are in.';
-    paintSplit();
-
-    /* push-ups */
-    pNum.textContent=String(state.pushups||0);
-    var sets=window.PU_SETS&&window.PU_SETS.date===DATE?window.PU_SETS.list:[];
-    pSub.textContent='today'+(sets.length>1?' · sets '+sets.join(' + '):'');
-    pRec.textContent='Record '+(BESTS.pu||0);
-    puP.className='trn-pn'+((state.pushups||0)>0?' logged':'');
-    pOther.style.display=otherOpen?'':'none';
-    bUndoPu.style.display=(window.PU_LAST&&window.PU_LAST.date===DATE)?'':'none';
-    b10.className=b20.className=(state.pushups||0)>0?'trn-sec':'trn-pri';
-
-    /* plank */
-    kNum.textContent=fmtT(state.plankSecs||0);
-    var kb=plankBest();
-    kSub.textContent='today'+((state.plankSecs||0)>0&&(state.plankSecs||0)>=kb?' · your best':'');
-    kBest.textContent=kb?'Best '+fmtT(kb):'';
-    pkP.className='trn-pn'+((state.plankSecs||0)>0?' logged':'');
-    bStart.textContent=(state.plankSecs||0)>0?'Another hold':'Start';
-    bStart.className=(state.plankSecs||0)>0?'trn-sec trn-start':'trn-pri trn-start';
-    kFix.style.display=fixOpen?'':'none';
-    bUndoPk.style.display=(window.PLANK_LAST&&window.PLANK_LAST.date===DATE)?'':'none';
-
-    paintWeek(); paintMore();
-  }
-  window.TRN_PAINT=paint;
-  function lastRowTxt(){
-    var rows=(ledger.days||[]).filter(function(x){ return x&&x.d<DATE&&(+x.m||0)>0; });
-    if(!rows.length) return '';
-    var x=rows.sort(function(a,b){return a.d<b.d?-1:1;})[rows.length-1];
-    return 'Last: '+fmtM(x.m)+'m'+(x.rs?' in '+fmtT(x.rs):'');
-  }
-  function paintWeek(){
-    VIEWS.forEach(function(v){ var on=v[0]===view; segB[v[0]].setAttribute('aria-selected',on?'true':'false'); segB[v[0]].className=on?'on':''; });
-    var wb=weekBounds(DATE), byDay={}, dd=new Date(wb.start+'T12:00:00'), cols=[], max=0, bestSp=null;
-    (ledger.days||[]).forEach(function(x){ if(x&&x.d) byDay[x.d]=x; });
-    for(var i=0;i<7;i++){
-      var k=dayKey(dd), r=byDay[k]||{}, c={k:k, day:'MTWTFSS'.charAt(i)};
-      if(k===DATE){ c.m=state.meters||0; c.rs=state.rowSecs||0; c.on=!!state.workout; c.pu=state.pushups||0; c.pk=state.plankSecs||0; c.rest=isRestDay(); }
-      else { c.m=+r.m||0; c.rs=+r.rs||0; c.on=r.wk===1; c.pu=+r.pu||0; c.pk=+r.pk||0; c.rest=!!r.rest; }
-      c.fut=k>DATE;
-      c.sp=(c.m>0&&c.rs>0)?c.rs*500/c.m:null;
-      c.v=view==='row'?c.m:view==='pu'?c.pu:c.pk;
-      if(c.v>max) max=c.v;
-      if(c.sp!=null&&(bestSp==null||c.sp<bestSp)) bestSp=c.sp;
-      cols.push(c); dd.setDate(dd.getDate()+1);
-    }
-    function sp4(sec){ var a=Math.floor(sec/60), b=Math.round(sec-a*60); if(b===60){a++;b=0;} return a+':'+(b<10?'0':'')+b; }
-    var nSp=cols.filter(function(x){return x.sp!=null;}).length, html='';
-    cols.forEach(function(c){
-      var h=max>0?Math.max(c.v>0?6:0,Math.round(c.v/max*100)):0;
-      var top=view==='row'?(c.sp!=null?sp4(c.sp):''):view==='pu'?(c.pu?String(c.pu):''):(c.pk?fmtT(c.pk):'');
-      var best=view==='row'&&c.sp!=null&&c.sp===bestSp&&nSp>1;
-      var dim=view==='row'&&c.m>0&&!c.on;
-      var cls='trn-col'+(c.k===DATE?' today':'')+(c.fut?' fut':'')+(dim?' dim':'')+(!c.v&&c.k===DATE?' open':'')+(best?' best':'');
-      html+='<div class="'+cls+'"><span class="trn-tl">'+top+'</span><span class="trn-trk"><i style="height:'+h+'%"></i></span>'+
-            '<span class="trn-tl trn-day">'+c.day+'</span>'+(view==='row'?'<span class="trn-tl trn-t">'+(c.rs>0?fmtT(c.rs):'')+'</span>':'')+'</div>';
-    });
-    chart.innerHTML=html;
-    var wt=weekTraining();
-    /* weekTraining reads ledger rows; today's row lands there on flush. Use live state
-       for today so the readouts never lag a tap. */
-    var tRow=(ledger.days||[]).filter(function(x){return x&&x.d===DATE;})[0]||{};
-    var rows=wt.rows-(tRow.wk===1?1:0)+(state.workout?1:0);
-    var mtr=wt.m-(+tRow.m||0)+(state.meters||0);
-    var sofar=rowWeekBonus(rows)+Math.floor(mtr/W.metersPer)+(mtr>=W.metersGoal?W.metersGoalBonus:0);
-    function kfmt(n){ return n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':String(n); }
-    reads.innerHTML='<div><span class="trn-tl">ROWS</span><b>'+rows+'<small>/7</small></b></div>'+
-      '<div><span class="trn-tl">METERS</span><b>'+kfmt(mtr)+'<small>/'+kfmt(W.metersGoal)+'</small></b></div>'+
-      '<div><span class="trn-tl">MON PAYS</span><b>+'+sofar+'</b></div>';
-    var pct=Math.min(1,mtr/W.metersGoal);
-    mBar.firstChild.style.width=(pct*100).toFixed(1)+'%'; mBar.className='trn-mbar'+(pct>=1?' met':'');
-    var nx=[];
+/* TRAINING, REBUILT 2026-12-29. The section itself is training.js; this is its way in to the Bridge. Everything that scores or
+   saves stays here: the 4am guard, saveState, saveLedger, checkPRs. Ledger keys, award keys and points are unchanged.
+   Sam's asks: no typing for the row, a sync button; a plank that shows no clock and no record until it is over; water, shake
+   and cider from an iPhone widget. What the ledger has no place for (each set and hold, how it felt, own drills, the week's
+   shape) lives in bridge_state/_training and pays nothing. */
+var TRN_X={days:{},drills:[]}, TRN_XOK=false;
+function trnStale(){
+  var t=todayKey();
+  if(DATE===t && window.TRN_STATE_DATE===t) return false;
+  try{ clearTimeout(saveTimer); }catch(e){}
+  if(!window.TRN_RELOADING){ window.TRN_RELOADING=true; setTimeout(function(){ window.TRN_RELOADING=false; },8000); try{ load(); }catch(e){} }
+  return true;
+}
+function trnFlush(){ saveLedger(); checkPRs(); paintReactor(); checkPromotion(); }
+function trnPaint(){ if(window.TRAINING) TRAINING.paint(); }
+var trnClasses=null;
+function trnHost(){
+  function week(){
+    var wt=weekTraining(), tRow=(ledger.days||[]).filter(function(x){return x&&x.d===DATE;})[0]||{};
+    var rows=wt.rows-(tRow.wk===1?1:0)+(state.workout?1:0), m=wt.m-(+tRow.m||0)+(state.meters||0);
     var tier=rows>=7?null:rows>=6?{n:7,p:6}:rows>=5?{n:6,p:4}:{n:5,p:2};
-    nx.push(tier?tier.n+' rows pays +'+tier.p:'7 of 7 rows, top tier');
-    nx.push(mtr>=W.metersGoal?'meters goal met +'+W.metersGoalBonus:'meters goal pays +'+W.metersGoalBonus);
-    var mm=monthMeters();
-    var lw=(function(){ var w=WORF||{}, s=w.last_week; if(!s||s.score==null||!w.week_start||isoKeyOf(w.week_start)!==isoKeyOf(DATE)) return null; return s; })();
-    wLine.innerHTML=esc(nx.join(' · '))+'<br>Month '+fmtM(mm)+' of '+fmtM(W.monthMeters)+'m'+(mm>=W.monthMeters?', goal met +'+W.monthMetersBonus:'')+
-      (lw?' · Last week <b>'+(+lw.score||0)+'</b>/100'+(lw.line?'<br>'+esc(lw.line):''):'');
-    /* 2026-12-14: the record is the Peloton 2k (Just Row, 2,000m+), never a NordicTrack split:
-       the two machines measure distance differently and are not compared. */
-    recs.innerHTML='<div><span class="trn-tl">2K</span><b>'+(pelBest2k()?fmtT(Math.round(pelBest2k())):'–')+'</b></div>'+
-      '<div><span class="trn-tl">LONGEST</span><b>'+fmtM(BESTS.m||0)+'m</b></div>'+
-      '<div><span class="trn-tl">PUSH-UPS</span><b>'+(BESTS.pu||0)+'</b></div>'+
-      '<div><span class="trn-tl">PLANK</span><b>'+(plankBest()?fmtT(plankBest()):'–')+'</b></div>';
+    var lw=(function(){ var w=WORF||{}, s=w.last_week; if(!s||s.score==null||!w.week_start||isoKeyOf(w.week_start)!==isoKeyOf(DATE)) return ''; return 'Last week scored '+(+s.score||0)+' of 100.'+(s.line?' '+s.line:''); })();
+    return {rows:rows, m:m, pays:rowWeekBonus(rows)+Math.floor(m/W.metersPer)+(m>=W.metersGoal?W.metersGoalBonus:0),
+      next:(tier?tier.n+' rows pays +'+tier.p:'All 7 rows, top tier')+'. '+(m>=W.metersGoal?'Meters goal met, +'+W.metersGoalBonus+'.':'The meters goal pays +'+W.metersGoalBonus+'.'), last:lw};
   }
-  function paintMore(){
-    var steps=(DATA&&DATA.routine&&DATA.routine.steps)||[];
-    dRt.sub.textContent=steps.length?routineDone()+' of '+steps.length+' · pays +'+W.routine:'Nothing scheduled today';
-    var menu=strengthMenu(), sn=menu.filter(function(c){ return strengthDone(c.id); }).length, rc=rowClass();
-    var cl=[]; if(menu.length) cl.push('Strength '+sn+' of '+menu.length); if(rc) cl.push('endurance row '+(rowClassDone(rc.id)?1:0)+' of 1');
-    dCl.sub.textContent=cl.length?cl.join(' · '):(WORF_ERR?'Did not load':'None this week');
-    dAll.sub.textContent=fmtM(lifetimeMeters())+'m rowed';
-    allBody.innerHTML='<div class="trn-reads"><div><span class="trn-tl">ROWED</span><b>'+fmtM(lifetimeMeters())+'<small>m</small></b></div>'+
-      '<div><span class="trn-tl">THIS MONTH</span><b>'+fmtM(monthMeters())+'<small>m</small></b></div>'+
-      '<div><span class="trn-tl">ROW STREAK</span><b>'+trainingStreak()+'<small>d</small></b></div></div>';
-  }
-  paint(); paintOvl(); tickTimer();
+  return { W:W, day:function(){ return DATE; }, ok:function(){ return !trnStale(); },
+    state:function(){ return {water:state.water||0,shake:!!state.vits,cider:!!state.cider,row:!!state.workout,sub:!!state.rowSub,m:state.meters||0,secs:state.rowSecs||0,sk:state.strokes||0,pu:state.pushups||0,pk:state.plankSecs||0}; },
+    put:function(p){ if(trnStale()) return false; Object.assign(state,p); saveState(); trnFlush(); return true; },
+    cup:function(f,v){ if(!trnStale()) intakeSet(f,v); }, recipe:function(){ showText(SHAKE_RECIPE,'Morning shake'); }, saveError:function(){ return window.SAVE_ERR||''; },
+    rows:function(){ return ledger.days||[]; }, peloton:pelDay, strength:function(d){ return !!pelStrength(d); }, classToday:function(){ return !!pelStrength(DATE); }, classRow:function(){ return pelClassRow(DATE); },
+    bests:function(){ return {k2:pelBest2k(),m:BESTS.m||0,pu:Math.max(BESTS.pu||0,state.pushups||0)}; }, rowPays:rowXp, week:week, month:monthMeters, lifetime:lifetimeMeters, streak:trainingStreak,
+    planned:function(){ var r=rowSlot(); return r&&r!==IMPLIED_ROW&&r.title?String(r.title):''; },
+    awards:function(){ var a=[]; if(AWARDS['pr:sp:'+DATE]) a.push('Split record, +'+W.prSplit); if(AWARDS['pr:m:'+DATE]) a.push('Distance record, +'+W.prDist); return a; },
+    extras:function(){ return TRN_X; }, saveExtras:trnSaveX, sync:function(ask){ if(ask) TRN_LINK.ask(); return TRN_LINK.row(); }, fx:TRN_FX,
+    art:function(n){ return 'training-'+n+'.webp'; },
+    slots:{ wake:function(){ var n=laNow(), m=n.getHours()*60+n.getMinutes(); return (DATE===todayKey()&&m>=240&&m<390)||AWARDS['up:'+DATE]||AWARDS['upx:'+DATE]?wakeBlock():null; },
+      routine:function(){ var h=window.TRN_RT; if(h&&!h.firstChild) h.innerHTML='<p class="mut">Nothing scheduled today.</p>'; return h; }, classes:function(){ return trnClasses; } } };
+}
+function trnSaveX(p){
+  if(!user) return; if(!TRN_XOK){ if(!p.days) return; p={days:p.days}; }   // never write a list over one that did not load
+  db.collection('bridge_state').doc('_training').set(Object.assign({},p,{updated_at:new Date().toISOString(),by:user.email}),{merge:true}).catch(function(e){ console.error('training extras',e&&e.code); });
+}
+function workoutRow(){
+  var box=el('div','trn-new'); window.TRN_RT=el('div','trn-routine-host');
+  var c=el('div'), rr=rowRotationBlock(), sb=strengthBlock(trnPaint), rb=rowClassBlock();
+  [rr,sb,rb].forEach(function(x){ if(x) c.appendChild(x); });
+  if(!sb&&!rb) c.appendChild(el('p','mut',WORF_ERR?'The class list did not load. Pull to refresh.':'No classes picked for this week yet. They’re picked on Monday.'));
+  trnClasses=c;
+  if(window.TRAINING) TRAINING.mount(box); else box.innerHTML='<p>Training did not load. Refresh the page.</p>';
+  window.TRN_PAINT=trnPaint;
   return box;
+}
+/* THE IPHONE WIDGET AND THE SYNC BUTTON. One small shared copy per day at widget_cups/{id}/days/{date}: w water, s shake, c cider,
+   p push-ups, and `seen`, the last values this page and that copy agreed on. The id is random, is kept in bridge_state/_training and in
+   Sam's private widget, and is never in this file. Each side adds its own taps, so neither overwrites the other. The shared copy and
+   the day's own record are written in one transaction, so they can never disagree about what was already counted. */
+var TRN_LINK=(function(){
+  var id='', base=null, baseDay='', offs=[], busy=false, again=false, timer=null, ask=null, ans=null, late=null, day='', shared=null, WAIT=180000, tries=0;
+  function ref(){ return db.collection('widget_cups').doc(id); }
+  function now(){ return {w:state.water||0,c:!!state.cider,s:!!state.vits,p:state.pushups||0}; }
+  function same(a,b){ return !!a&&!!b&&['w','c','s','p'].every(function(k){ return (a[k]||0)==(b[k]||0); }); }
+  function good(){ return id&&user&&DATE===todayKey()&&window.TRN_STATE_DATE===DATE; }
+  function start(){   // after every load: the page's numbers are fresh, so what they were agreed on is read again with them
+    base=null; baseDay=DATE;
+    db.collection('bridge_state').doc('_training').get().then(function(s){
+      var x=s.exists?s.data():{}, mine=TRN_X.days||{}; TRN_XOK=true; x.days=Object.assign({},x.days);
+      Object.keys(mine).forEach(function(d){ x.days[d]=Object.assign({},x.days[d],mine[d]); }); x.drills=x.drills||[]; TRN_X=x; trim(); trnPaint();
+      if(id!==(x.cups_id||'')||day!==DATE) listen(x.cups_id||''); if(id){ kick(); fold(); }
+    }).catch(function(e){ console.error('training extras',e&&e.code); });
+  }
+  function trim(){ var k=Object.keys(TRN_X.days).sort(); if(k.length<150) return; var w={days:{}}; k.slice(0,k.length-120).forEach(function(d){ delete TRN_X.days[d]; w.days[d]=firebase.firestore.FieldValue.delete(); }); trnSaveX(w); }
+  function listen(n){ offs.forEach(function(f){ f(); }); offs=[]; id=n; day=DATE; ask=ans=shared=null; if(!id) return;
+    var bad=function(e){ console.error('widget link',e&&e.code); };
+    offs.push(ref().collection('days').doc(DATE).onSnapshot(function(s){ shared=s.exists?s.data():null; if(!s.metadata.hasPendingWrites&&shared&&!same(shared,base||{})) kick(50); },bad));
+    offs.push(ref().collection('row').doc('ask').onSnapshot(function(s){ ask=s.exists?s.data():null; wait(); trnPaint(); },bad));
+    offs.push(ref().collection('row').doc('answer').onSnapshot(function(s){ var was=ans; ans=s.exists?s.data():null; if(ans&&ans.state==='found'&&(!was||was.updated!==ans.updated)) pull(); trnPaint(); },bad)); }
+  function kick(ms){ if(!id) return; clearTimeout(timer); timer=setTimeout(sync,ms||700); }
+  function sync(){ if(!good()) return; if(busy){ again=true; return; } if(DAY_KEEP[DATE]&&DAY_BUSY[DATE]) return kick(1500);
+    var d=DATE, mine=now(), extra={r:state.workout?1:0,m:state.meters||0,k:drillDone().pk?1:0,u:drillDone().pu?1:0};
+    if(base&&baseDay===d&&same(mine,base)&&shared&&same(shared,base)&&shared.r===extra.r&&shared.k===extra.k&&shared.u===extra.u&&shared.m===extra.m) return;
+    busy=true; var tot, r=ref().collection('days').doc(d), b=db.collection('bridge_state').doc(d);
+    db.runTransaction(function(tx){ return tx.get(r).then(function(s){ var x=s.exists?s.data():{}; tot=TRAINING.merge(mine,(baseDay===d&&base)||x.seen||{},x);
+      tx.set(r,Object.assign({},tot,extra,{seen:tot,by:'bridge',at:Date.now(),tok:x.tok||''}));
+      tx.set(b,{water:tot.w,cider:tot.c,vits:tot.s,pushups:tot.p,updated_at:new Date().toISOString(),by:user.email},{merge:true}); }); })
+    .then(function(){ tries=0; if(DATE!==d||window.TRN_STATE_DATE!==d) return; base=tot; baseDay=d;
+      DAY_RAW[d]=Object.assign({},DAY_RAW[d],{water:tot.w,cider:tot.c,vits:tot.s,pushups:tot.p});
+      var cur=now(), nx=TRAINING.merge(cur,mine,tot);   // taps made here while that was saving stay on top
+      if(!same(nx,cur)){ state.water=nx.w; state.cider=nx.c; state.vits=nx.s; state.pushups=nx.p; var fire=intakeXp()&&!state.intakeJp; if(fire) state.intakeJp=true;
+        saveState(); trnFlush(); if(INTK_PAINT) INTK_PAINT(); trnPaint(); if(fire) showIntakeJackpot(); }
+      if(!same(nx,tot)) again=true; })
+    .catch(function(e){ console.error('widget link',e&&e.code); if(tries++<6) setTimeout(kick,3000*tries); })
+    .then(function(){ busy=false; if(again){ again=false; kick(); } }); }
+  /* Cups tapped on the phone after the Bridge last loaded that day. Only ever raises a day, and pays intake once, as the day turns
+     complete, in the same write (the late-row rule). A day used only from the widget gets its row, because tapping is showing up. */
+  function fold(){ var l=[], d=new Date(DATE+'T12:00:00'), D0=DATE; for(var i=0;i<7;i++){ d.setDate(d.getDate()-1); l.push(dayKey(d)); }
+    Promise.all(l.map(function(k){ return ref().collection('days').doc(k).get().then(function(s){ return s.exists?[k,s.data()]:null; }); })).then(function(r){
+      if(DATE!==D0||!DATA||!good()) return; var hit=false; r.forEach(function(x){ if(x&&cupLate(x[0],x[1])) hit=true; }); if(hit){ saveLedger(); paintReactor(); checkPromotion(); trnPaint(); } }).catch(function(e){ console.error('widget days',e&&e.code); }); }
+  function pull(){ if(!good()) return; db.collection('bridge_data').doc('peloton').get().then(function(s){ if(!s.exists||!good()) return; PELO=s.data();
+      if(pelDay(DATE)&&!state.workout&&ask&&Date.now()-ask.at<600000){ state.workout=true; state.rowSub=false; PEL_NEW=true; }   // asked for after an undo
+      pelAdopt(); pelAdoptClass(); pelFoldPast(); if(PEL_NEW){ PEL_NEW=false; saveState(); trnFlush(); } trnPaint(); }).catch(function(e){ console.error('peloton',e&&e.code); }); }
+  function wait(){ clearTimeout(late); if(ask&&Date.now()-ask.at<WAIT) late=setTimeout(trnPaint,ask.at+WAIT+500-Date.now()); }
+  function row(){ if(!id) return {state:ask==='off'?'off':'',busy:false}; if(!ask||ask.day!==DATE) return {state:'',busy:false};
+    var mine=ans&&ans.ask===ask.at?ans:null, st=mine?mine.state:'asked', old=Date.now()-ask.at>WAIT;
+    if(st==='asked'||st==='looking') return old?{state:'late',busy:false}:{state:st,busy:true}; return {state:st,busy:false,note:mine.note||''}; }
+  return { start:start, kick:kick, row:row,
+    ask:function(){ if(trnStale()) return; if(!id){ ask='off'; trnPaint(); return; } if(row().busy) return; ask={at:Date.now(),day:DATE,from:'bridge'}; wait(); ref().collection('row').doc('ask').set(ask).catch(function(e){ console.error('row ask',e&&e.code); ask=null; ans=null; trnPaint(); }); } };
+})();
+function cupLate(k,x){
+  var l=ledger.days||[], r=l.filter(function(q){ return q&&q.d===k; })[0], w=Math.min(WATER_TARGET,+x.w||0), p=+x.p||0;
+  if(!r){ if(!w&&!x.c&&!x.s&&!p) return false; if(XP_BANKED_THROUGH&&k<=XP_BANKED_THROUGH) return false; r={d:k,opened:true,rest:false,closed:0,offered:0,done:0,water:0,cider:false,vits:false,rt:false,xp:0,wk:0}; l.push(r); l.sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:0; }); ledger.days=l; }
+  var full=function(){ return (r.water||0)>=WATER_TARGET&&r.cider&&r.vits; }, was=full(), old=JSON.stringify(r);
+  r.water=Math.max(+r.water||0,w); r.cider=!!(r.cider||x.c); r.vits=!!(r.vits||x.s); if(p>(+r.pu||0)) r.pu=p;
+  if(full()&&!was) r.xp=((typeof r.xp==='number')?r.xp:(+r.closed||0))+W.intake;
+  return JSON.stringify(r)!==old;
 }
 
 /* ── THE STRENGTH MENU, 2026-10-28 ──────────────────────────────────────────────
@@ -10140,45 +9720,8 @@ function intakeRow(){
      sort of thermometer type visual showing progress through the day." Water fills
      by cups; the two supplements are a single tap on the tube. Scoring is untouched:
      intakeXp() still wants all three, and the payout still fires on the transition. */
-  var wrap=el('div','intk-in');
-  function tube(cls,pct,extra){
-    return '<span class="th-tube'+(cls?' '+cls:'')+'"'+(extra||'')+'><i style="height:'+
-      Math.round(pct*100)+'%"></i></span>';
-  }
-  function paint(){
-    var c=state.water||0;
-    var miss=[];
-    if(c<WATER_TARGET) miss.push((WATER_TARGET-c)+' cup'+(WATER_TARGET-c===1?'':'s'));
-    if(!state.cider) miss.push('fire cider');
-    if(!state.vits)  miss.push('the shake');
-    var note = window.SAVE_ERR ? 'Not saved yet. Trying again' : miss.length ? esc(miss.join(', '))+' to go' : 'Complete · +'+W.intake;
-    wrap.innerHTML=
-      '<div class="intk-head"><span class="wtr-k mono">Intake <button type="button" class="intk-recipe" data-recipe="1" aria-label="Morning shake recipe">recipe</button></span>'+
-      '<span class="intk-note'+(miss.length?'':' done')+'">'+note+'</span></div>'+
-      '<div class="intk-row">'+
-        '<div class="therm water'+(c>=WATER_TARGET?' full':'')+'">'+tube('',c/WATER_TARGET)+
-          '<span class="th-lab mono">Water</span>'+
-          '<span class="th-val">'+c+'<small>/'+WATER_TARGET+'</small></span>'+
-          '<span class="th-act"><button data-d="-1" aria-label="One cup fewer">−</button>'+
-          '<button data-d="1" aria-label="One more cup">+</button></span></div>'+
-        '<button class="therm tog'+(state.cider?' full':'')+'" data-t="cider" aria-pressed="'+(state.cider?'true':'false')+'">'+
-          tube('',state.cider?1:0)+'<span class="th-lab mono">Fire cider</span>'+
-          '<span class="th-val">'+(state.cider?'✓':'·')+'</span></button>'+
-        '<button class="therm tog'+(state.vits?' full':'')+'" data-t="vits" aria-pressed="'+(state.vits?'true':'false')+'">'+
-          tube('',state.vits?1:0)+'<span class="th-lab mono">Shake</span>'+
-          '<span class="th-val">'+(state.vits?'✓':'·')+'</span></button>'+
-      '</div>';
-    wrap.querySelectorAll('button').forEach(function(btn){
-      btn.addEventListener('click',function(e){
-        e.preventDefault();e.stopPropagation();
-        /* The recipe tap reads; it never touches state or scoring (2026-10-18). */
-        if(btn.getAttribute('data-recipe')){ showText(SHAKE_RECIPE,'Morning shake'); return; }
-        var t=btn.getAttribute('data-t');
-        if(t) intakeSet(t,!state[t]); else intakeSet('water',(state.water||0)+(+btn.getAttribute('data-d')));
-      });
-    });
-  }
-  paint(); INTK_PAINT=paint;
+  /* Drawn by training.js since 2026-12-29, so the front page, Training and the iPhone widget show one thing. */
+  var wrap=el('div','intk-in'); if(window.TRAINING) TRAINING.cups(wrap); INTK_PAINT=trnPaint;
   return wrap;
 }
 var INTK_PAINT=null;
@@ -10192,7 +9735,7 @@ function intakeSet(f,v){
   /* Transition into complete, guarded by the persisted flag, exactly as before. */
   var fire = !was && intakeXp() && !state.intakeJp;
   if(fire) state.intakeJp=true;
-  if(INTK_PAINT) INTK_PAINT();
+  if(INTK_PAINT) INTK_PAINT(); trnPaint();
   saveState();
   if(fire){
     // saveLedger first or the modal prints the pre-intake total (2026-08-04).
@@ -10301,7 +9844,7 @@ BUILD.routine=function(b,sec){
     det.appendChild(gb);
     refresh();
     det.appendChild(note);
-    var _rth=b.querySelector('.trn-routine-host'); (_rth||b).appendChild(det);   // MORE drawer, 2026-11-08
+    var _rth=window.TRN_RT||b.querySelector('.trn-routine-host'); (_rth||b).appendChild(det);   // MORE drawer, 2026-11-08
   }
   if(sec.note)b.appendChild(el('p','note',esc(sec.note)));
 };
