@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BRIDGE-BUILD: 2026-12-29-new-bridge
+<!-- BRIDGE-BUILD: 2026-12-30-galaxies
 
      A build stamp, added 2026-08-06 because verifying a deploy was needlessly hard
      without one. The only way to tell the served file from the local one was to
@@ -41,7 +41,7 @@
      and Amy's can never drift. Defer-free on purpose: it only defines FamilyHub, it runs
      nothing, and the app script checks for it rather than assuming it, so a missing file
      costs the family tabs and never the Bridge. -->
-<script src="training.js?v=20261229a"></script>
+<script src="training.js?v=20261230a"></script>
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
@@ -59,6 +59,7 @@
    The system mono stack stays behind it as the fallback. */
 @font-face{font-family:"BridgeClock";font-style:normal;font-weight:600;font-display:block;
   src:url(data:font/woff2;base64,d09GMgABAAAAAAUYAA8AAAAACswAAATBAAIAQgAAAAAAAAAAAAAAAAAAAAAAAAAAGhQbIBwqBmA/U1RBVCoAVBEICopgiBgBNgIkA0ALIgAEIAWEKAcgG10IIxEmXHIZxD8TeBOtc8aIYKASC4RWW5hj48G41zhNpP4jBw9Ep/2bRQOfuMXUSHICKof3JZ+ZpPsJE8bu1iCIKXCLLMDPf3+NPkAAKDlwTHWRVqFZQhOfUHVS1CPpt11sQO+05EjA6+1Oa7o30F5NfHsBAnACAKJ5GNgZYRQxeersxVjRAP4HAAg1Wy5lOnfbhlAHQ4BAttKUM5Tl6KBceoqDWdOItZRnNZu0QPGLx5uSwDC/P48Lk8fPMLIyWXnhPgYFgcCKAAYQwAhKtLEp1KsITqEabwYFUMFmlfRYjfHAiRUFDYPfBHPMH8BQeuPX5ntFwoHZRzitF/BODyDwgrgXDIF4CuKbHKypXDIq5o3iQnX4QSoKCviO0+0daLFYi/1OLX+0y53u82W4dd2hn9P3vMN12bNJNLtwYl/lEufcaHdeej04dEd9o0Oz65sbNIfugdVyduIZ+3rq6GU3iX7g7Bsclz6XEqqYQZkwzmWCoq4XjbUOoS+2L3MMqnJUw2sXbCBaYaeH3iEc11rSKgU9ffOAR/ao/JlLCKdodCgO7DTEJcRKbtWD29qI/eH0rIMTYV3mgfxZwCX0C5OIocpM2zl3Db/1TuEZ6snkUE/hDvpyInZrr0ows0+lRnluKyTHRRawalQjIRwsP34X/5VjXpYp2TdHzoj//v7vsWjH+69ZH7EetTxifU3tu8Q1wTnh0hfiuSMXj1qUQ23c52dIc7Z8LGtOn3yBv32ho9ZHOmkrxbfVyUvbTj1+wXFZJ+QYUyakOUaeyBr3mEwYp3O7ZatF7/7Ajs23WbfiE/InL77zpb8ufoE6+stgSp6wbK2yHel088JoaXagTyZkXyD7vpnVlMetj3T+nk2Mcjx7/ywpY+lo/Q2Lz4w9xEe6DHE7ifxYcfasfdn3Pd91zhn+rMxhd8iAKRO8zsEXQy8/ELq3KdZ08NoiRvzglDQDsiCaUyE7orvptM6k25+JTryFuKim4+8LyrsFVGiD6Zr/xeizj/0X2gYBpMD3OtSIBuIWumcebbl1HzPNstVzsZeyRtMsfsfd/c1rrn6s/1XJ28M4o3vNQ9mbN+TePRvxQZky1akx7yb4GmVev2OjOzd3T1wRF2s4cTMo75I7NpnVNyvblLPMrKR6257eSlLlm63qeWLRWOR5ohuINz3rP04EoDBxd9w6Yp0n+GtVvwA8pbrKAN4dvei6/6dIz1RfBWkoAAj47Nn0dQDETEBQHOXNLwZ0Mv7eTW0H9zeZSF0uQqhjqaufqvWWtEvxSurW9ajqxP8XpMrnVCcfEIDXIjpBmom7KQjARg8VodmA35DTBRl+oyu4xRC6Sm2yF2swus6wrKWlkZEYjwCnuPXVhYo3DzJJpy5xPZo1ahJiKFeqTC3DYk3qGebpsVGzkB6dOhjmT8UW9TbRTp4gLKRJpx69DLlyx4V06eV3U6JEo2aQT9jUWWyTTu1KSn+9tkm/oewMq9epQUk+YrQ9TyFDVMZvWAj296oHdEbU28wwdVK4k59rg/YHQP/yGe5vlKE4Sf5F6mmdzSbq1GazCYVL/jYbYPry0lgamHzAXPMOk6cI5MsXCQGWKkNibjaklZorHbBM+1rGPnaqNlluVw4=) format("woff2")}
+#backBurner:not(:has(.crow)):not(:has(.opill:not(.hide))){display:none}
 </style>
 <style>
 :root{
@@ -2599,11 +2600,17 @@ body.nb .wrap{padding-bottom:110px}body.nb #dock{bottom:calc(env(safe-area-inset
 @media(max-width:999px){body.nb.nb-home #app,body.nb.nb-own #app,body.nb.nb-home #dock{display:none}body.nb.map-on #hbHead{display:none}body.nb.map-on .wrap{padding-top:env(safe-area-inset-top);padding-bottom:0}}
 @media(min-width:1000px){body.nb #app{margin-left:520px}body.nb #detail{left:520px}body.nb #dock{left:520px}
 body.nb #mapView{margin:0 calc(50% - (100vw - 520px)/2)}body.nb.map-on #hbHead{display:none}body.nb.map-on .wrap{padding-top:0;padding-bottom:0}}
+/* The Galaxies map (galaxies.js). Only applies while body has .gx; without it the page is the previous Bridge. */
+body.nb.gx.nb-home{overflow:hidden;background:#0a0d1c}
+body.nb.gx.nb-home #app,body.nb.gx.nb-home #dock{display:none}
+body.nb.gx #app{margin-left:0}body.nb.gx #detail,body.nb.gx #dock{left:0}
 </style>
 </head>
 <body>
 <script>/* The new front page (bridge-home.js, 2026-12-29). NB off = the Bridge exactly as it was before. */
-window.NB=true;try{if(localStorage.getItem('nbOff')==='1')window.NB=false;}catch(e){} if(window.NB) document.body.classList.add('nb','nb-home');</script>
+window.NB=true;try{if(localStorage.getItem('nbOff')==='1')window.NB=false;}catch(e){} if(window.NB) document.body.classList.add('nb','nb-home');
+/* The Galaxies map (galaxies.js, 2026-12-30). GX off = bridge-home.js, the front page before it. */
+window.GX=window.NB;try{if(localStorage.getItem('gxOff')==='1')window.GX=false;}catch(e){} if(window.GX) document.body.classList.add('gx');</script>
 <div id="boot" aria-hidden="true"><span class="boot-mark">Bridge</span><span class="boot-sub mono">signing in</span></div>
 
 <div id="mesh"><i></i><i></i><i></i></div>
@@ -3138,7 +3145,8 @@ function intakeXp(){
 
 /* One place that answers "what are today's routine steps", so the scorer, the block
    and the quest board cannot disagree about the list they are counting. */
-function routineSteps(){ return (DATA&&DATA.routine&&DATA.routine.steps)||[]; }
+var HIDE={steps:true, service:true, boothby:true};   // see ORDER
+function routineSteps(){ return (!HIDE.steps&&DATA&&DATA.routine&&DATA.routine.steps)||[]; }
 function routineId(i){ return 'routine-'+DATE+'-'+i; }
 function routineDone(){
   var st=routineSteps(), n=0;
@@ -3479,13 +3487,13 @@ function homeNoteText(){
 /* MAP | LOG. The map loads once, only after Sam is signed in, and stays loaded behind the Log. */
 var BV=window.NB?'none':'map';   /* 'none' = neither, while the front page is up on a phone */
 var MAP_AT='';
-function navH(){ return window.NB&&window.BRIDGE_HOME?(window.innerWidth>=1000?0:window.BRIDGE_HOME.navH()):$('#hbNav').offsetHeight; }
+function navH(){ return window.NB&&window.BRIDGE_HOME?(window.innerWidth>=1000&&!window.GX?0:window.BRIDGE_HOME.navH()):$('#hbNav').offsetHeight; }
 function mapShow(){
   var on=HB_TAB==='bridge', m=on&&BV==='map', f=$('#mapFrame');
   $('#mapSeg').classList.toggle('hide',!on); $('#mapView').classList.toggle('hide',!m); $('#bridgeView').classList.toggle('hide',!on||BV!=='log');
   document.body.classList.toggle('map-on',m);
   document.querySelectorAll('#mapSeg button').forEach(function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-v')===BV?'true':'false'); });
-  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261229b'+(MAP_AT?'#'+MAP_AT:''));
+  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261230h'+(MAP_AT?'#'+MAP_AT:''));
   mapFit();
 }
 /* The map fills whatever is left between its top edge and the tab bar, so the page itself never scrolls behind it. */
@@ -4021,7 +4029,7 @@ function questSet(){
     if(i.featured!==false) board.push(i.id);
     if(state.done.indexOf(i.id)>=0) pDone++;
   });
-  var st=(DATA&&DATA.routine&&DATA.routine.steps)||[];
+  var st=routineSteps();
   for(var i=0;i<st.length;i++){
     var rid='routine-'+DATE+'-'+i;
     board.push(rid); all.push(rid);
@@ -5051,7 +5059,7 @@ function dayCeiling(){
      ceiling must not draw a mark for it. Sam's whole reason for keeping the workout
      out of the all-or-nothing block was that an unscheduled day should cost nothing,
      and a ceiling that counted it anyway would put the cost straight back. */
-  return W.punchCap*W.punch + W.routine + W.intake + W.homeCap + W.sessionCap + W.study
+  return W.punchCap*W.punch + (HIDE.steps?0:W.routine) + W.intake + W.homeCap + W.sessionCap + (HIDE.boothby?0:W.study)
        + (rowSlot()?W.workout:0) + (strengthSlot()?W.strength:0);
 }
 
@@ -6184,6 +6192,7 @@ function checkWeekly(){
   var rows=[];
   var cw=creditWeeks();
   cw.weeks.forEach(function(g){
+    if(HIDE.steps&&!g.n) return;
     var why = g.n===7 ? 'Every day. That is the whole thing.'
             : g.n>=4  ? g.n+' of 7. A full week pays '+W.routineWeek+'.'
                       : g.n+' of 7, under the four-day floor.';
@@ -6711,7 +6720,9 @@ var SLOT={
 /* 2026-09-03: three cards on the landing, in reading order. punch, inbox and
    calendar are still in CARDS because Orders of the Day and the Ops Review draw
    on their payload sections and BUILD functions; weather is gone entirely. */
-var ORDER=['routine','service','boothby'];   // 2026-11-08: Service above Learning
+/* HIDDEN, 2026-12-30 (Sam: "can be removed altogether"). Service, Learning and the morning routine. Nothing is deleted:
+   their data, points and history stay. Learning is wanted back one day: set boothby to false here and it returns whole. */
+var ORDER=['routine','service','boothby'].filter(function(k){ return !HIDE[k]; });
 
 var SEL='punch';                       // which tile the panel is showing
 function cardByKey(k){
@@ -7459,9 +7470,9 @@ function paintDetail(c){
 function buildPills(){
   var host=$('#dPills'); if(!host) return;
   var i=ORDER.indexOf(OPEN_K);
-  host.classList.toggle('hide',i<0);
+  host.classList.toggle('hide',i<0||ORDER.length<2);
   host.innerHTML='';
-  if(i<0) return;
+  if(i<0||ORDER.length<2) return;
   ORDER.forEach(function(k){
     var c=cardByKey(k); if(!c) return;
     var b=el('button','dp'+(k===OPEN_K?' on':''),esc(c.label));
@@ -9781,7 +9792,7 @@ BUILD.routine=function(b,sec){
   if(_wk) b.appendChild(_wk);
   /* The stat blocks ("Day: off", "Walk: 30 min", "Mobility: 5 min") were removed
      2026-09-03 at Sam's request. The payload may still carry `stats`; nothing reads it. */
-  if((sec.steps||[]).length){
+  if(!HIDE.steps&&(sec.steps||[]).length){
     /* ONE SECTION, every item its own checkbox, scored as a block. Sam's call
        2026-08-05, and it replaced a collapsible <details> group titled "Mobility,
        5 min" — a title the page was inventing, which was wrong the moment the
@@ -9861,7 +9872,7 @@ BUILD.routine=function(b,sec){
     det.appendChild(note);
     var _rth=window.TRN_RT||b.querySelector('.trn-routine-host'); (_rth||b).appendChild(det);   // MORE drawer, 2026-11-08
   }
-  if(sec.note)b.appendChild(el('p','note',esc(sec.note)));
+  if(sec.note&&!HIDE.steps)b.appendChild(el('p','note',esc(sec.note)));
 };
 
 /* ── the service record ─────────────────────────────────────────────────────
@@ -10804,18 +10815,25 @@ window.BRIDGE_UI={on:window.NB,user:function(){return user;},db:function(){retur
     if($('#detail').classList.contains('on')) closeDetail();   /* a sheet never stays on top of the next section */
     if(r==='nanny'||r==='school'||r==='todo'||r==='info'||r==='today'){ hbSetTab(r); return; }
     if(r==='house'){ hbSetTab('info'); var h=FAM_ROOT&&FAM_ROOT.querySelector('.hh-in'); if(h) h.click(); return; }
-    BV=r==='projects'?'map':(r==='log'||r==='train')?'log':(window.innerWidth>=1000?'map':'none');
+    BV=r==='projects'?'map':(r==='log'||r==='train')?'log':(window.innerWidth>=1000&&!window.GX?'map':'none');
     hbSetTab('bridge'); $('#ebMark').textContent=BV==='log'?'Record':'Bridge';
     if(r==='train'){ var t=$('#cardsLog [data-k=routine]'); if(t) t.click(); } },
   map:function(id){ var f=$('#mapFrame'); if(!/^[a-z0-9-]{1,40}$/.test(id)) return; MAP_AT=id;
-    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261229b#'+id); }catch(e){} },
+    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261230h#'+id); }catch(e){} },
   orders:function(){ if(DATA) openDetail(OCARD,null); },
   /* The new page could not start: put the old Bridge back, whole. */
-  old:function(){ window.NB=false; window.BRIDGE_HOME=null; document.body.classList.remove('nb','nb-home','nb-own'); BV='map'; if(user) hbSetTab('bridge'); }};
+  old:function(){ window.NB=false; window.BRIDGE_HOME=null; document.body.classList.remove('nb','nb-home','nb-own','gx'); window.GX=false; BV='map'; if(user) hbSetTab('bridge'); }};
+if(window.NB&&!window.GX){ var gxB=el('button','ops-link','Go to the new map'); gxB.type='button'; gxB.addEventListener('click',function(){ try{localStorage.removeItem('gxOff');}catch(e){} location.reload(); }); gxB.style.cssText='display:block;width:100%;min-height:44px;margin:8px 0'; $('#bridgeView').insertBefore(gxB,$('#bridgeView').firstChild); }
 if(!window.NB){ var nbB=el('button','ops-link','Go to the new Bridge'); nbB.type='button'; nbB.addEventListener('click',function(){ try{localStorage.removeItem('nbOff');}catch(e){} location.reload(); }); nbB.style.cssText='display:block;width:100%;min-height:44px;margin:8px 0 0'; $('#mapSeg').parentNode.insertBefore(nbB,$('#mapSeg')); }
 })();
 </script>
-<script src="bridge-home.js?v=20261229c" onerror="if(window.BRIDGE_UI) BRIDGE_UI.old()"></script>
-<script>if(window.NB&&!window.BRIDGE_HOME&&window.BRIDGE_UI) BRIDGE_UI.old();</script>
+<script>
+/* One front page loads: the map, or bridge-home.js where the map is switched off or can't be fetched. Neither: the old Bridge. */
+(function(){ function get(src,ok,bad){ var s=document.createElement('script'); s.src=src; s.onload=function(){ if(window.NB&&!window.BRIDGE_HOME) bad(); }; s.onerror=bad; document.body.appendChild(s); }
+  function old(){ if(window.BRIDGE_UI) BRIDGE_UI.old(); }
+  function prev(){ window.GX=false; document.body.classList.remove('gx'); get('bridge-home.js?v=20261230h',null,old); }
+  if(!window.NB||!window.BRIDGE_UI) return;
+  if(window.GX) get('galaxies.js?v=20261230h',null,prev); else prev(); })();
+</script>
 </body>
 </html>

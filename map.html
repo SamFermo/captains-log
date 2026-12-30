@@ -93,7 +93,7 @@ table.dv{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.
 html.in header h1{display:none}html.in header{padding-left:12px}
 @media(max-width:600px){html.in header{padding:4px 12px 6px;flex-wrap:nowrap}html.in #rank{width:auto!important;flex:1;padding-left:0!important}html.in #rank .bar{display:none}html.in #call{order:4;margin-left:0;flex:none;padding:0 14px}html.in #rank .pips{display:none}html.in #rank b{white-space:nowrap}html.in #rank>span:last-child{display:inline;white-space:nowrap;font-size:13px}html.in #stage{height:86svh}html.in #stage.zm{height:min(50svh,400px)}}
 </style></head><body><div id="app">
-<header><h1>Stellar Cartography</h1><button id="rank" aria-label="Your rank and points"></button><a id="call" href="https://claude.ai/artifact/6cJsEcbtjz11JkFzPD1X5J" target="_blank" rel="noopener">Call Riker</a><span id="when" role="status">Loading your projects</span></header>
+<header><h1>Stellar Cartography</h1><button id="rank" aria-label="Your rank and points"></button><a id="call" href="https://claude.ai/artifact/6cJsEcbtjz11JkFzPD1X5J" target="_blank" rel="noopener">Call Murmur</a><span id="when" role="status">Loading your projects</span></header>
 <div id="stage"><button id="seal" aria-label="Your rank. Opens the ladder"></button><canvas id="cv" aria-label="Map of every project as a ring. The buttons on it and the panel say the same things."></canvas><div id="lab"></div><div id="tools"></div><div id="key"><span><i class="g" style="height:16px"></i>needs you</span><span><i style="height:10px"></i>moving or waiting</span><span><i style="height:4px;opacity:.6"></i>on hold</span><span><i style="height:10px;border-radius:50%;background:#fff"></i>moon: a job that runs by itself</span></div></div>
 <div id="panel"><div id="tabs" role="tablist" aria-label="Views"></div><div id="body"><p class="mut">Loading your projects.</p></div></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
@@ -405,7 +405,7 @@ const scene=(()=>{
    float g1=smoothstep(.0,.05,abs(fract(an*9.)-.5)-.44),g2=smoothstep(.0,.06,abs(fract(rr*7.)-.5)-.42);diffuseColor.rgb*=1.-top*.34*max(g1*step(.5,fract(rr*3.5)),g2);
    vec2 q=vec2(an*rr*13.,vP.y*13.),c=floor(q),f=fract(q);float w=wall*step(.22,f.x)*step(f.x,.78)*step(.3,f.y)*step(f.y,.72)*step(.42,hs(c))*step(.05,vP.y);`).replace('#include <emissivemap_fragment>',`float sw=fract((an/6.2832)-uT*.045);totalEmissiveRadiance+=vColor*${k}+vec3(1.,.86,.6)*w*${k=='.08'?'.25':'.85'}+mix(vColor,vec3(1.),.4)*top*pow(sw,14.)*.55;`)};m.customProgramCacheKey=()=>k;return m};
  const lit=glow('.24'),dim=glow('.08');
- // ---- Riker's presence: living gas (presence.js) that drifts to the work, leaves a trail, and splits when there is more than one job ----
+ // ---- Murmur's presence: living gas (presence.js) that drifts to the work, leaves a trail, and splits when there is more than one job ----
  const NB=4,PN=192,pSc=new T.Scene(),pCam=new T.Camera(),pU=k=>k.reduce((o,x)=>(o[x]={value:null},o),{});
  const gasM=new T.RawShaderMaterial({vertexShader:'attribute vec3 position;varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:Presence.FS,uniforms:pU(['T','S','L','G','R','W','Z','E','Y','V','F','A','B','C','P0','P1','P2','P3']),depthTest:false,depthWrite:false,blending:T.NoBlending});
  {const m=new T.Mesh(new T.PlaneGeometry(2,2),gasM);m.frustumCulled=false;pSc.add(m)}
@@ -508,7 +508,7 @@ const scene=(()=>{
     const m=b.mind,h=glad[g.u]>t;m.state(h?'speaking':!near&&g.st=='listening'?'idle':g.st||'idle');m.mood(g.mood||'calm');m.matter(h?'':g.matter||'');
     if(draw){m.step(Math.min(.1,(t-(b.at||t-40))/1000),calm);b.at=t;const u=gasM.uniforms;for(const x of'TSLGRWZE')u[x].value=m[x];u.R.value=Math.min(.97,m.R);u.Y.value=m.Y;u.V.value=m.V;u.F.value=m.F;u.A.value=m.col[0];u.B.value=m.col[1];u.C.value=m.col[2];m.P.forEach((p,i)=>u['P'+i].value=p);rd.setRenderTarget(b.rt);rd.render(pSc,pCam);rd.setRenderTarget(null)}
     if(!calm&&!S.u&&b.v.length()>.5&&b.p.distanceTo(b.drop)>.2){b.drop.copy(b.p);const q=PUFF[puffN++%PUFF.length];q.a=0;q.position.copy(b.p);q.position.y-=.08;q.material.color.setRGB(...m.col[1]).convertSRGBToLinear()}}
-   const el=$('ag-'+b.i);if(!el)return;const say=g.say||'';if(el.dataset.s!=say+g.mood){el.dataset.s=say+g.mood;el.className='ag '+(g.mood=='need'?'da':'lo');el.innerHTML='Riker<small>'+esc(say)+'</small>';el.dataset.u=g.u||''}
+   const el=$('ag-'+b.i);if(!el)return;const say=g.say||'';if(el.dataset.s!=say+g.mood){el.dataset.s=say+g.mood;el.className='ag '+(g.mood=='need'?'da':'lo');el.innerHTML='Murmur<small>'+esc(say)+'</small>';el.dataset.u=g.u||''}
    const on=!!(b.on&&show&&say&&near&&(S.u?W>=600:!g.u));place(el,b.p.clone().add(new T.Vector3(0,b.z*(S.u?.75:.62),0)),on,-20)});
   // from above, the project's own label says what is being done there, so nothing covers a name
   if(!S.u)P.forEach(q=>{const el=$('u-'+q.u.id),b=BOD.find(b=>b.on&&b.g.u==q.u.id&&b.p.distanceTo(seat(b.g))<.6),s=b&&(b.g.job||W>=600)?W<600?b.g.say.replace('Working on ',''):b.g.say:'';if(!el||(el.dataset.now||'')==s)return;el.dataset.now=s;el.querySelector('em')?.remove();if(s){const m=document.createElement('em');m.textContent=s;el.append(m)}});
