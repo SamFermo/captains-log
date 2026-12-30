@@ -7444,7 +7444,7 @@ var OPEN_K=null;
 function paintDetail(c){
   var sec=(DATA&&DATA[c.k])||{};
   $('#dKick').innerHTML='<span class="d-glyph">'+c.glyph+'</span>'+esc(c.label);
-  $('#dTitle').textContent=sec.headline||c.label;
+  $('#dTitle').textContent=(c.k==='routine'&&HIDE.steps?'':sec.headline)||c.label;   // the headline was the morning routine's
   var d=$('#detail');
   d.style.setProperty('--ac',c.ac);
   var body=$('#dBody');body.innerHTML='';body.style.setProperty('--ac',c.ac);
