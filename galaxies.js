@@ -414,9 +414,11 @@ LV.read(UI.db(),{data:refresh});
 Object.assign(API,{changed:()=>{if(!API.q)API.q=setTimeout(()=>{API.q=0;refresh()},60)},moved,navH:()=>room?$('bar').offsetHeight+16:0,_t:{go,start,step,stop,save,openG,openP,openI,openC,up,goRoom,S,LV,box,sheet,pump,refresh,ANS,proj,order,get WALK(){return WALK},get ALL(){return ALL},get P(){return P},get WEEK(){return WEEK},view:()=>view,walk:()=>walk,room:()=>room}});
 /* links from the iPhone widgets and the claude.ai map: Training itself, the plank card or the push-up card. It lands on the card; the timer still wants its own tap. */
 const LAND={'#training':'','#plank':'plank','#pushups':'push'};
-function land(){const k=LAND[location.hash];if(k===undefined)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}if(room!='train')goRoom('train');if(k){let n=0;const f=()=>{const b=document.querySelector(`.tdk [data-a="sel"][data-id="${k}"]`);if(b){if(b.getAttribute('aria-pressed')!='true')b.click()}else if(n++<200)setTimeout(f,50)};f()}return true}
+function land(){const k=LAND[location.hash];if(k===undefined)return false;try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+ /* the Training card only exists once the day has loaded; opening it sooner shows an empty page (seen live 12/30) */
+ let n=0;const go_=()=>{if(room&&room!='train')return;if(!document.querySelector('#cardsLog [data-k=routine]')){if(n++<450)setTimeout(go_,100);return}if(room!='train')goRoom('train');if(!k)return;let m=0;const f=()=>{const b=document.querySelector(`.tdk [data-a="sel"][data-id="${k}"]`);if(b){if(b.getAttribute('aria-pressed')!='true')b.click()}else if(m++<200)setTimeout(f,50)};f()};setTimeout(go_,0);return true}
 addEventListener('hashchange',land);
-if(land());else if(location.hash=='#nanny'){try{history.replaceState(null,'',location.pathname+location.search)}catch{}show('nanny')}else{try{if(history.state&&history.state.nb)history.replaceState(null,'')}catch{}UI.open('none')}
+land();if(location.hash=='#nanny'){try{history.replaceState(null,'',location.pathname+location.search)}catch{}show('nanny')}else{try{if(history.state&&history.state.nb)history.replaceState(null,'')}catch{}UI.open('none')}
 
 }
 window.BRIDGE_HOME=Object.assign(API,{start,changed(){},moved(){},navH:()=>0});if(UI.user())start();
