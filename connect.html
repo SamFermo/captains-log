@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Sign-in page for the Starfleet map connector. It must keep the address below fixed: the sign-in is only ever sent there. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Connect your map</title>
+<style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080A18;color:#fff;font:17px/1.45 ui-rounded,-apple-system,system-ui,sans-serif}main{box-sizing:border-box;width:100%;max-width:420px;padding:28px 24px}h1{font-size:30px;line-height:1.15;margin:0 0 14px}p{margin:0 0 16px;color:#ffffffd9}
+button{display:block;width:100%;min-height:52px;border:0;border-radius:26px;font-family:inherit;font-size:18px;font-weight:600;margin:0 0 12px;cursor:pointer}#ok,#in{background:#56E3D8;color:#080A18}#other{background:#1B2140;color:#fff}button:disabled{opacity:.6}button:focus-visible{outline:3px solid #fff;outline-offset:3px}[hidden]{display:none!important}</style></head>
+<body><main><h1 id="h">Connect your map</h1><p id="t" role="status">One moment.</p><button id="in" hidden>Sign in with Google</button><button id="ok" hidden>Allow</button><button id="other" hidden>Use a different account</button></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script>
+(function(){
+var BASE='https://starfleetmap-8525936717.us-central1.run.app';
+window.FIREBASE_CONFIG={apiKey:"AIzaSyByAhPS7C86jXG-8y9EQGNbMwncmBPl9oc",authDomain:"sf-staff-portal.firebaseapp.com",projectId:"sf-staff-portal",storageBucket:"sf-staff-portal.firebasestorage.app",messagingSenderId:"395019590035",appId:"1:395019590035:web:d7fcccb093b09b9cb67066"};
+var $=function(i){return document.getElementById(i)},say=function(t,show){$('t').textContent=t;['in','ok','other'].forEach(function(b){$(b).hidden=(show||[]).indexOf(b)<0;$(b).disabled=false})};
+var m=location.hash.match(/^#([\w-]{32,})\.([\w-]{43})$/),user=null,refused=false;
+if(window.top!==window.self||!m){say('This page only works when Claude opens it. In Claude, open Settings, then Connectors, and tap Connect beside Starfleet map.');return}
+history.replaceState(null,'',location.pathname);
+var auth=firebase.initializeApp(window.FIREBASE_CONFIG,'bridge').auth(),P=new firebase.auth.GoogleAuthProvider();P.setCustomParameters({prompt:'select_account'});
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
+auth.onAuthStateChanged(function(u){user=u&&u.email?u:null;
+  if(user)say('Claude (claude.ai) wants to read and save your training: rows, push-ups, plank, water, shake and cider. Nothing else is added without your yes. You are signed in as '+user.email+'.',['ok','other']);
+  else say('Sign in with the Google account you use for the Bridge.',['in'])});
+function signIn(){auth.signInWithPopup(P).catch(function(){say('The sign-in did not finish. Try once more.',['in'])})}
+$('in').addEventListener('click',signIn);$('other').addEventListener('click',signIn);
+$('ok').addEventListener('click',function(){$('ok').disabled=true;
+  user.getIdToken().then(function(t){return fetch(BASE+'/mcp/'+m[1]+'/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({request:m[2],token:t})})}).then(function(r){return r.json().then(function(j){
+    if(r.ok&&/^https:\/\/claude\.ai\/api\/mcp\/auth_callback\?/.test(j.to||'')){say('Done. Going back to Claude.');location.replace(j.to);return}
+    if(r.status===403)return say("This isn't the account this map belongs to. Sign in with the one you use for the Bridge.",['in']);
+    if(r.status===400)return say('This request ran out. Go back to Claude and tap Connect again.');
+    say('That did not work. Try once more.',['ok'])})}).catch(function(){say('That did not go through. Check your connection and try once more.',['ok'])})});
+})();
+</script></body></html>
