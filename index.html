@@ -41,7 +41,7 @@
      and Amy's can never drift. Defer-free on purpose: it only defines FamilyHub, it runs
      nothing, and the app script checks for it rather than assuming it, so a missing file
      costs the family tabs and never the Bridge. -->
-<script src="training.js?v=20261230a"></script>
+<script src="training.js?v=20261230s"></script>
 <script src="nanny-core.js?v=20261113n"></script>
 <script src="nanny-cal.js?v=20261228c"></script>
 <script src="nanny-link.js?v=20261118p"></script>
@@ -583,7 +583,7 @@ body{background:var(--bg);color:var(--ink);
   -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #detail.on{transform:translateY(0)}
 .d-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;
-  padding:calc(env(safe-area-inset-top) + 13px) 16px 13px;
+  padding:calc(env(safe-area-inset-top) + min(30px,env(safe-area-inset-top)) + 13px) 16px 13px;   /* iOS 27 blurs about 33 points under the status bar */
   background:linear-gradient(180deg,rgba(21,16,13,.94),rgba(21,16,13,.6) 70%,transparent);backdrop-filter:blur(12px)}
 .d-back{width:36px;height:36px;flex-shrink:0;border-radius:50%;border:1px solid var(--line);
   background:var(--s1);color:var(--ink);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -2601,9 +2601,11 @@ body.nb .wrap{padding-bottom:110px}body.nb #dock{bottom:calc(env(safe-area-inset
 @media(min-width:1000px){body.nb #app{margin-left:520px}body.nb #detail{left:520px}body.nb #dock{left:520px}
 body.nb #mapView{margin:0 calc(50% - (100vw - 520px)/2)}body.nb.map-on #hbHead{display:none}body.nb.map-on .wrap{padding-top:0;padding-bottom:0}}
 /* The Galaxies map (galaxies.js). Only applies while body has .gx; without it the page is the previous Bridge. */
-body.nb.gx.nb-home{overflow:hidden;background:#0a0d1c}
+body.nb.gx.nb-home{overflow:hidden;background:#080a18}
 body.nb.gx.nb-home #app,body.nb.gx.nb-home #dock{display:none}
 body.nb.gx #app{margin-left:0}body.nb.gx #detail,body.nb.gx #dock{left:0}
+body.nb.gx:not(.nb-home):not(.map-on) .wrap{padding-top:calc(env(safe-area-inset-top,0px) + min(30px,env(safe-area-inset-top,0px)) + 18px)}
+body.nb.gx:has(#detail.on){background:#05050c;transition:none}:root[data-sky="day"] body.nb.gx:has(#detail.on){background:#cfd4da}
 </style>
 </head>
 <body>
@@ -10833,7 +10835,7 @@ if(!window.NB){ var nbB=el('button','ops-link','Go to the new Bridge'); nbB.type
   function old(){ if(window.BRIDGE_UI) BRIDGE_UI.old(); }
   function prev(){ window.GX=false; document.body.classList.remove('gx'); get('bridge-home.js?v=20261230h',null,old); }
   if(!window.NB||!window.BRIDGE_UI) return;
-  if(window.GX) get('galaxies.js?v=20261230h',null,prev); else prev(); })();
+  if(window.GX) get('galaxies.js?v=20261230i',null,prev); else prev(); })();
 </script>
 </body>
 </html>
