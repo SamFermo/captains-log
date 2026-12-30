@@ -3844,7 +3844,8 @@ function load(){
        the load-bearing ordering is saveLedger → paintReactor → checkPromotion, and
        rank reads a total that only exists after the ledger write. */
     if(DATA){ checkWake(); saveLedger(); paintReactor(); checkPromotion(); checkJackpot(); checkWeekly(); }
-    if(DATA && PEL_NEW){ PEL_NEW=false; saveState(); }   // persist a Peloton row adopted at load (2026-12-14)
+    if(DATA && PEL_NEW){ PEL_NEW=false; saveState(); trnFlush(); }   // flush too: a record row that arrives at load is checked today, not lost to pelLateBests tomorrow
+      // persist a Peloton row adopted at load (2026-12-14)
     if(DATA) TRN_LINK.start();
     btn.classList.remove('spin');
     }
@@ -4124,6 +4125,20 @@ function pelFoldPast(){
     var tt=pelTotals(rs[d.d]); if(tt.m<=(+d.m||0)) return;
     d.m=tt.m; if(tt.t) d.rs=tt.t; if(tt.k) d.sk=tt.k; pelLatePay(d); d.pel=1; hit=true; });
   if(hit) PEL_NEW=true;
+  pelLateBests();
+}
+/* LATE ROWS RAISE THE RECORD, 2026-12-29 (Sam: "yes fix that"). checkPRs() only sees today's row, so a row
+   that synced after its day ended left the standing record behind, and a later tie paid as a new one. Same
+   bars as checkPRs(). Raises the record only: no award, no points, and nothing already paid is touched. */
+function pelLateBests(){
+  if(!user||!BESTS||BESTS.sp==null||BESTS.m==null) return;
+  var up=false;
+  (ledger.days||[]).slice().sort(function(a,b){ return a.d<b.d?-1:1; }).forEach(function(d){
+    if(!d||!d.d||d.d>=DATE||d.wk!==1) return;
+    var m=+d.m||0, rs=+d.rs||0, sp=(m>0&&rs>0)?rs*500/m:0; if(sp<80||sp>300) return;
+    if(m>=W.prMinM&&sp<=BESTS.sp-1){ BESTS.sp=Math.round(sp*10)/10; up=true; }
+    if(m>=BESTS.m+100){ BESTS.m=m; up=true; } });
+  if(up) saveAwards();
 }
 function pelBest2k(){ var best=0, rs=(PELO&&PELO.rows)||{};
   Object.keys(rs).forEach(function(d){ (rs[d]||[]).forEach(function(x){
