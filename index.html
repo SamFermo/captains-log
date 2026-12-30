@@ -4122,12 +4122,24 @@ function pelAdoptClass(){ if(state.workout||!pelClassRow(DATE)) return;
 /* Past days: a row done after the Bridge last loaded that day (an evening row, or one synced
    at 4am) is folded into that day's ledger row HERE, by Sam's own page, because only the page
    writes bridge_state/_streak (captain's log rule). Fills m/rs/sk and wk=1 only when Peloton
-   has more meters than the row; never creates a day that was never opened.
+   has more meters than the row. A rowed day the Bridge was never opened on gets its entry first (pelLateDays).
    LATE ROWS PAY, 2026-12-29 (Sam: "build a fix"). A day whose row was not ticked yet gets the row's
    points as it turns to wk=1. wk and xp save in the same ledger write, so a day pays once: a day
    already at wk=1 only has its numbers filled in. */
 function pelLatePay(d){ if(d.wk===1) return; d.wk=1; d.xp=((typeof d.xp==='number')?d.xp:(+d.closed||0))+W.workout; }
+/* LATE DAYS, 2026-12-30. A day with a row on Peloton (or a class Sam counts as the row) and no entry gets one, up to
+   LATE_BACK days back, so rowing counts even if the Bridge wasn't opened that day. Never at or before either bank's
+   watermark: those days are already summed. */
+var LATE_BACK=30;
+function lateKeys(){ var l=[], d=new Date(DATE+'T12:00:00'); for(var i=0;i<LATE_BACK;i++){ d.setDate(d.getDate()-1); l.push(dayKey(d)); } return l; }
+function lateRow(k){ var l=ledger.days||[];
+  if((XP_BANKED_THROUGH&&k<=XP_BANKED_THROUGH)||(METERS_BANKED_THROUGH&&k<=METERS_BANKED_THROUGH)) return null;
+  var r={d:k,opened:true,rest:false,closed:0,offered:0,done:0,water:0,cider:false,vits:false,rt:false,xp:0,wk:0};
+  l.push(r); l.sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:0; }); ledger.days=l; return r; }
+function pelLateDays(){ if(!user||!(ledger.days||[]).length) return; var rs=(PELO&&PELO.rows)||{}, have=ledgerMap();
+  lateKeys().forEach(function(k){ if(!have[k]&&(pelClassRow(k)||(rs[k]&&pelTotals(rs[k]).m>0))) lateRow(k); }); }
 function pelFoldPast(){
+  pelLateDays();
   var rs=(PELO&&PELO.rows)||{}, hit=false;
   (ledger.days||[]).forEach(function(d){
     if(d&&d.d&&d.d<DATE&&d.wk!==1&&pelClassRow(d.d)){ pelLatePay(d); d.sub=1; hit=true; }
@@ -4445,9 +4457,14 @@ var TRN_LINK=(function(){
     .then(function(){ busy=false; if(again){ again=false; kick(); } }); }
   /* Cups tapped on the phone after the Bridge last loaded that day. Only ever raises a day, and pays intake once, as the day turns
      complete, in the same write (the late-row rule). A day used only from the widget gets its row, because tapping is showing up. */
-  function fold(){ var l=[], d=new Date(DATE+'T12:00:00'), D0=DATE; for(var i=0;i<7;i++){ d.setDate(d.getDate()-1); l.push(dayKey(d)); }
+  function fold(){ var l=lateKeys(), D0=DATE;
     Promise.all(l.map(function(k){ return ref().collection('days').doc(k).get().then(function(s){ return s.exists?[k,s.data()]:null; }); })).then(function(r){
-      if(DATE!==D0||!DATA||!good()) return; var hit=false; r.forEach(function(x){ if(x&&cupLate(x[0],x[1])) hit=true; }); if(hit){ saveLedger(); paintReactor(); checkPromotion(); trnPaint(); } }).catch(function(e){ console.error('widget days',e&&e.code); }); }
+      if(DATE!==D0||!DATA||!good()) return; var hit=false; r.forEach(function(x){ if(x&&cupLate(x[0],x[1])) hit=true; }); tell(l.slice(0,7),r); if(hit){ if(latePush()) saveAwards(); saveLedger(); paintReactor(); checkPromotion(); trnPaint(); } }).catch(function(e){ console.error('widget days',e&&e.code); }); }
+  /* The widget's 7-day stars: a past day's row, push-ups and plank are told to the shared copy if they came in late. Only ever adds. */
+  function tell(l,r){ var m=ledgerMap(); l.forEach(function(k,i){ var q=m[k], x=(r[i]&&r[i][1])||{}; if(!q) return; var sc=!!pelStrength(k),
+      n={r:q.wk===1||x.r?1:0,m:Math.max(+q.m||0,+x.m||0),k:sc||(+q.pk||0)>0||x.k?1:0,u:sc||(+q.pu||0)>0||x.u?1:0};
+    if(['r','m','k','u'].every(function(f){ return (+x[f]||0)===n[f]; })) return;
+    ref().collection('days').doc(k).set(n,{merge:true}).catch(function(e){ console.error('widget days',e&&e.code); }); }); }
   function pull(){ if(!good()) return; db.collection('bridge_data').doc('peloton').get().then(function(s){ if(!s.exists||!good()) return; PELO=s.data();
       if(pelDay(DATE)&&!state.workout&&ask&&Date.now()-ask.at<600000){ state.workout=true; state.rowSub=false; PEL_NEW=true; }   // asked for after an undo
       pelAdopt(); pelAdoptClass(); pelFoldPast(); if(PEL_NEW){ PEL_NEW=false; saveState(); trnFlush(); } trnPaint(); }).catch(function(e){ console.error('peloton',e&&e.code); }); }
@@ -4458,9 +4475,12 @@ var TRN_LINK=(function(){
   return { start:start, kick:kick, row:row,
     ask:function(){ if(trnStale()) return; if(!id){ ask='off'; trnPaint(); return; } if(row().busy) return; ask={at:Date.now(),day:DATE,from:'bridge'}; wait(); ref().collection('row').doc('ask').set(ask).catch(function(e){ console.error('row ask',e&&e.code); ask=null; ans=null; trnPaint(); }); } };
 })();
+/* Push-ups pay no daily points, only a record. A late count raises the record the way a late row does: no award, no points. */
+function latePush(){ if(!BESTS||BESTS.pu==null) return false; var up=false;
+  (ledger.days||[]).forEach(function(d){ var p=+(d&&d.pu)||0; if(d&&d.d<DATE&&p>BESTS.pu&&p<=BESTS.pu*2+10){ BESTS.pu=p; up=true; } }); return up; }
 function cupLate(k,x){
   var l=ledger.days||[], r=l.filter(function(q){ return q&&q.d===k; })[0], w=Math.min(WATER_TARGET,+x.w||0), p=+x.p||0;
-  if(!r){ if(!w&&!x.c&&!x.s&&!p) return false; if(XP_BANKED_THROUGH&&k<=XP_BANKED_THROUGH) return false; r={d:k,opened:true,rest:false,closed:0,offered:0,done:0,water:0,cider:false,vits:false,rt:false,xp:0,wk:0}; l.push(r); l.sort(function(a,b){ return a.d<b.d?-1:a.d>b.d?1:0; }); ledger.days=l; }
+  if(!r){ if(!w&&!x.c&&!x.s&&!p) return false; r=lateRow(k); if(!r) return false; }
   var full=function(){ return (r.water||0)>=WATER_TARGET&&r.cider&&r.vits; }, was=full(), old=JSON.stringify(r);
   r.water=Math.max(+r.water||0,w); r.cider=!!(r.cider||x.c); r.vits=!!(r.vits||x.s); if(p>(+r.pu||0)) r.pu=p;
   if(full()&&!was) r.xp=((typeof r.xp==='number')?r.xp:(+r.closed||0))+W.intake;
@@ -10835,7 +10855,7 @@ if(!window.NB){ var nbB=el('button','ops-link','Go to the new Bridge'); nbB.type
   function old(){ if(window.BRIDGE_UI) BRIDGE_UI.old(); }
   function prev(){ window.GX=false; document.body.classList.remove('gx'); get('bridge-home.js?v=20261230h',null,old); }
   if(!window.NB||!window.BRIDGE_UI) return;
-  if(window.GX) get('galaxies.js?v=20261230i',null,prev); else prev(); })();
+  if(window.GX) get('galaxies.js?v=20261230k',null,prev); else prev(); })();
 </script>
 </body>
 </html>
