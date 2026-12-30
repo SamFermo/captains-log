@@ -3483,7 +3483,7 @@ function mapShow(){
   $('#mapSeg').classList.toggle('hide',!on); $('#mapView').classList.toggle('hide',!m); $('#bridgeView').classList.toggle('hide',!on||BV!=='log');
   document.body.classList.toggle('map-on',m);
   document.querySelectorAll('#mapSeg button').forEach(function(b){ b.setAttribute('aria-pressed',b.getAttribute('data-v')===BV?'true':'false'); });
-  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261229a'+(MAP_AT?'#'+MAP_AT:''));
+  if(m&&user&&!f.getAttribute('src')) f.setAttribute('src','map.html?v=20261229b'+(MAP_AT?'#'+MAP_AT:''));
   mapFit();
 }
 /* The map fills whatever is left between its top edge and the tab bar, so the page itself never scrolls behind it. */
@@ -11243,20 +11243,21 @@ $('#qpill').addEventListener('click',function(){ openDetail(QCARD,$('#qpill')); 
 /* What bridge-home.js may use. Every view, save and score stays here, unchanged. */
 window.BRIDGE_UI={on:window.NB,user:function(){return user;},db:function(){return db;},data:function(){return DATA;},dataErr:function(){return !DATA&&loadAttempt>0&&!$('#heroStatus').classList.contains('hide');},hub:function(){return HUB;},inbox:inboxLive,
   open:function(r){
+    if($('#detail').classList.contains('on')) closeDetail();   /* a sheet never stays on top of the next section */
     if(r==='nanny'||r==='school'||r==='todo'||r==='info'||r==='today'){ hbSetTab(r); return; }
     if(r==='house'){ hbSetTab('info'); var h=FAM_ROOT&&FAM_ROOT.querySelector('.hh-in'); if(h) h.click(); return; }
     BV=r==='projects'?'map':(r==='log'||r==='train')?'log':(window.innerWidth>=1000?'map':'none');
     hbSetTab('bridge'); $('#ebMark').textContent=BV==='log'?'Record':'Bridge';
     if(r==='train'){ var t=$('#cardsLog [data-k=routine]'); if(t) t.click(); } },
   map:function(id){ var f=$('#mapFrame'); if(!/^[a-z0-9-]{1,40}$/.test(id)) return; MAP_AT=id;
-    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261229a#'+id); }catch(e){} },
+    try{ if(f.contentWindow&&f.contentWindow.location.pathname.indexOf('map.html')>0) f.contentWindow.location.replace('#'+id); else f.setAttribute('src','map.html?v=20261229b#'+id); }catch(e){} },
   orders:function(){ if(DATA) openDetail(OCARD,null); },
   /* The new page could not start: put the old Bridge back, whole. */
   old:function(){ window.NB=false; window.BRIDGE_HOME=null; document.body.classList.remove('nb','nb-home','nb-own'); BV='map'; if(user) hbSetTab('bridge'); }};
 if(!window.NB){ var nbB=el('button','ops-link','Go to the new Bridge'); nbB.type='button'; nbB.addEventListener('click',function(){ try{localStorage.removeItem('nbOff');}catch(e){} location.reload(); }); nbB.style.cssText='display:block;width:100%;min-height:44px;margin:8px 0 0'; $('#mapSeg').parentNode.insertBefore(nbB,$('#mapSeg')); }
 })();
 </script>
-<script src="bridge-home.js?v=20261229a" onerror="if(window.BRIDGE_UI) BRIDGE_UI.old()"></script>
+<script src="bridge-home.js?v=20261229b" onerror="if(window.BRIDGE_UI) BRIDGE_UI.old()"></script>
 <script>if(window.NB&&!window.BRIDGE_HOME&&window.BRIDGE_UI) BRIDGE_UI.old();</script>
 </body>
 </html>

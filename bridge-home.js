@@ -273,7 +273,7 @@ function read(db){const c=(a,b)=>db.collection(a).doc(b);listen(c('family','late
  if(N){D.weeks={};if(N.on)N.on(nl);if(!N.ready||N.ready()||N.user())nl()}else D.weeks={off:true};
  if(window.BRIDGE_DAY)BRIDGE_DAY.on(soon);
  /* Loaded only now, signed in: loaded before that, it would settle on "nobody" and stay there. */
- new Promise((y,n)=>{const e=document.createElement('script');e.src='map-store.js?v=20261229a';e.onload=y;e.onerror=n;document.head.append(e)}).then(()=>window.claude.use('db')).then(s=>{if(!s){DBERR=1;return soon()}DB=s;const f=(col,k,map)=>s.collection(col).limit(500).onSnapshot(q=>{D[k].err=null;D[k].old=!!(q.metadata&&q.metadata.fromCache);if(D[k].old&&!q.docs.length)return soon();D[k].v=map(q.docs.map(d=>({...tidy(d.data()),id:d.id})));soon()},()=>{D[k].err=1;soon()});
+ new Promise((y,n)=>{const e=document.createElement('script');e.src='map-store.js?v=20261229b';e.onload=y;e.onerror=n;document.head.append(e)}).then(()=>window.claude.use('db')).then(s=>{if(!s){DBERR=1;return soon()}DB=s;const f=(col,k,map)=>s.collection(col).limit(500).onSnapshot(q=>{D[k].err=null;D[k].old=!!(q.metadata&&q.metadata.fromCache);if(D[k].old&&!q.docs.length)return soon();D[k].v=map(q.docs.map(d=>({...tidy(d.data()),id:d.id})));soon()},()=>{D[k].err=1;soon()});
   f('universes','map',l=>l.map(u=>({...u,items:(u.items||[]).filter(i=>i&&i.k).map(str)})).sort((a,b)=>(a.ring||0)-(b.ring||0)||(a.order||0)-(b.order||0)));f('replies','re',l=>l)}).catch(()=>{DBERR=1;soon()})}
 // ---- the strip of projects at the top on a phone. Loads last, and the page is complete without it ----
 let SK3=null,skWant=0;
